@@ -109,6 +109,19 @@ input,select,button{font:inherit;border:1px solid #cbc5bb;border-radius:10px;pad
 .tk-dr small{color:var(--muted);display:block;margin:2px 0 6px;line-height:1.6}
 .tk-tools button:disabled{opacity:.45;cursor:not-allowed}
 @media print{.dr-wrap{display:none!important}}
+.mf-acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:8px;margin:8px 0}
+.mf-acts label{display:flex;flex-direction:column;gap:3px;font-size:12.5px;color:var(--muted)}
+.mf-acts input{padding:7px 10px;font-size:13px;color:var(--ink)}
+.mf-preview{margin-top:10px;border:1px solid #cfd6d1;border-radius:8px;background:#fff;padding:10px;max-height:70vh;overflow:auto}
+.mf-preview .mf-page{margin-bottom:18px;min-width:900px}
+.mf-tb{border-collapse:collapse;width:100%;table-layout:fixed;font-size:11.5px;color:#000}
+.mf-tb td,.mf-tb th{border:1px solid #000;padding:2px 3px;text-align:center;vertical-align:middle;line-height:1.45;overflow:hidden}
+.mf-tb td.l{text-align:left}
+.mf-tb .mf-h td{border:none;text-align:left;padding:1px 2px;font-size:12.5px}
+.mf-tb .mf-h.t td{text-align:center;font-weight:700;font-size:15px;padding-bottom:4px}
+.mf-tb th{background:#eee;font-weight:700}
+.mf-tb td.ok{font-size:15px;font-weight:700}
+.mf-tb .mf-r td{height:7.4mm}
 </style></head><body><div id="loginOverlay"><form id="loginForm" autocomplete="on"><div id="loginBox"><h3>RC Offline Login</h3><input id="u" placeholder="Username" autocomplete="username" autocapitalize="off"><input id="p" type="password" placeholder="Password" autocomplete="current-password"><button type="submit">Login</button><div id="loginErr"></div><p style="font-size:12px">សូមទាក់ទងអ្នកគ្រប់គ្រង ដើម្បីទទួលបានគណនី។</p><p style="font-size:12px;margin:8px 0 0"><a href="#" id="forgotLink">Forgot password?</a></p><p style="font-size:11px;color:#8a948d;margin:6px 0 0">Version 8 &middot; build 1 Dec 2026 (k)</p></div></form></div><header><div><h1>RC Offline Search & Village PDF <span class="v7-badge">Version 8</span></h1><small>ស្វែងរកតាមលេខកូដ • បែងចែកតាមភូមិ • បោះពុម្ពជា PDF</small></div><strong id="online"></strong></header><div id="userBar"><span id="whoami"></span><span id="tkSyncMini" class="tk-mini"></span><button id="manageBtn" class="secondary" style="display:none">Manage users</button><button id="pwdBtn">Change password</button><button id="logoutBtn">Logout</button></div><nav id="tabs"><button class="on" data-tab="search">RC Search / ស្វែងរក RC</button><button data-tab="track">CUP / CUV Tracking / តាមដាន</button></nav>
 <main id="searchView"><section class="panel"><div class="tools"><input id="search" autocomplete="off" placeholder="Search RC ID or name / ស្វែងរកលេខកូដ ឬ ឈ្មោះ"><select id="village"><option value="">All villages / ភូមិទាំងអស់</option></select><button class="primary" id="pdf">Generate PDF</button></div>
 <div class="actions"><button class="secondary" id="cache">Save visible photos offline</button><label class="secondary" style="display:inline-flex;align-items:center;cursor:pointer">Add local photos<input id="files" type="file" accept="image/*" multiple hidden></label><button id="clear">Clear offline photos</button><span id="progress"></span></div>
@@ -134,6 +147,17 @@ input,select,button{font:inherit;border:1px solid #cbc5bb;border-radius:10px;pad
 <h2 id="tkListH">Checklist / បញ្ជីត្រួតពិនិត្យ</h2>
 <div class="tk-tools"><select id="tkVillage"></select><input id="tkSearch" placeholder="Search RC ID or name" autocomplete="off"><select id="tkFilter"><option value="">All RC</option><option value="pending">Pending</option><option value="cup">CUP pending</option><option value="cuv">CUV pending</option><option value="cnp">មិនអាចថតបាន</option><option value="done">Complete</option></select><span class="tk-count" id="tkCount"></span></div>
 <div class="tk-wrap"><table class="tk-table" id="tkList"><thead><tr><th class="n">#</th><th>RC ID</th><th>Name</th><th>Sex</th><th class="n">Age</th><th class="n" title="CUP: ដាក់ធីកពេលធ្វើរួច ឬចុច ✗ ប្រសិនបើមិនអាចថតបាន">CUP &#10003; / &#10007;</th><th class="n" title="CUV: ដាក់ធីកពេលធ្វើរួច ឬចុច ✗ ប្រសិនបើមិនអាចថតបាន">CUV &#10003; / &#10007;</th><th>Status</th></tr></thead><tbody></tbody></table></div>
+<h2>Monitoring form / ទម្រង់តាមដានកុមារ</h2>
+<div class="tk-dr"><small>បង្កើតទម្រង់ «បញ្ជីត្រួតពិនិត្យកុមារទំនុកបំរុងដោយសហគមន៍» ដោយស្វ័យប្រវត្តិ ពីកុមារដែលបានថត CUP រួច។ ថ្ងៃទី = ថ្ងៃដែលបានថត CUP, ឈ្មោះអ្នកត្រួតពិនិត្យ = អ្នកស្ម័គ្រចិត្ត (CVC) ដែលបានថត, តួនាទី = អ្នកស្ម័គ្រចិត្តដើម្បីកុមារ។ លក្ខណៈវិនិច្ឆ័យទាំងអស់ត្រូវបានដាក់ធីក ✓ (ល្អ)។ ១ ទម្រង់ = ១ ភូមិ + ១ ថ្ងៃ + ១ អ្នកថត។</small></div>
+<div class="mf-acts">
+<label>តាមដានកុមារក្នុងសកម្មភាព៖<input id="mfA1" autocomplete="off"></label>
+<label>សកម្មភាពទី2:<input id="mfA2" autocomplete="off"></label>
+<label>សកម្មភាពទី3:<input id="mfA3" autocomplete="off"></label>
+<label>ឃុំ (ស្រេចចិត្ត):<input id="mfCom" autocomplete="off" placeholder="ឈ្មោះឃុំ"></label>
+</div>
+<div class="tk-tools"><select id="mfVillage"></select><select id="mfGroup"></select></div>
+<div class="tk-tools"><button id="mfPrev" class="primary">👁 Preview / មើលជាមុន</button><button id="mfPrint">🖨 Print / PDF</button><button id="mfXls">⬇ Download Excel</button><span class="tk-count" id="mfMsg"></span></div>
+<div id="mfPreview" class="mf-preview" style="display:none"></div>
 <h2>Drop reports / របាយការណ៍កុមារចាកចេញ</h2>
 <div class="tk-dr"><small>ទាញយករបាយការណ៍កុមារចាកចេញដែលបានបំពេញ និងរក្សាទុករួច ជាឯកសារតែមួយ (មួយទំព័រ A4 ក្នុងមួយកុមារ)។ បើកឯកសារ រួចចុច «បោះពុម្ព» ដើម្បីរក្សាទុកជា PDF។</small></div>
 <div class="tk-tools"><select id="tkDrVillage"></select><button id="tkDrAll" class="primary" disabled>⬇ Download all drop reports</button><span class="tk-count" id="tkDrMsg"></span></div>
@@ -1432,6 +1456,135 @@ $('#pdf').onclick=async()=>{let list=filtered();if(!list.length){alert('No match
   window.rcDrop={btn:btn,open:openDrop,exportData:()=>({forms:DS.forms}),merge:mergeData,html:docHtml,download:dlOne};
   updateDlUI();
   T.fillAll();
+})();
+</script>
+
+<script>
+/* ===== Monitoring form (CUP captures -> community child monitoring checklist) ===== */
+(function(){
+  'use strict';
+  const T=window.rcTrack;if(!T||!document.getElementById('mfVillage'))return;
+  const q=id=>document.getElementById(id);
+  const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+  const KD='០១២៣៤៥៦៧៨៩',kh=s=>String(s).replace(/\d/g,d=>KD[d]);
+  const kdate=iso=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(iso||'');return m?kh(m[3]+'/'+m[2]+'/'+m[1]):''};
+  const ROLE='អ្នកស្ម័គ្រចិត្តដើម្បីកុមារ';
+  const ROWS_PER_PAGE=14, GOOD='✓';
+  const MK='rc_monform_v1';
+  const DEF={a1:'ផ្សព្វផ្សាយពីកិច្ចការពារកុមារ និងសិទ្ធិកុមារ',a2:'ចែកសៀវភៅសរសេរ',a3:'ផ្សព្វផ្សាយពីអនាម័យសុខភាពខ្លួនប្រាណ',com:''};
+  let cfg=Object.assign({},DEF);
+  try{const c=JSON.parse(localStorage.getItem(MK)||'null');if(c&&typeof c==='object')Object.keys(DEF).forEach(k=>{if(typeof c[k]==='string')cfg[k]=c[k].slice(0,300)})}catch(e){}
+  const saveCfg=()=>{try{localStorage.setItem(MK,JSON.stringify(cfg))}catch(e){}};
+  const F={a1:q('mfA1'),a2:q('mfA2'),a3:q('mfA3'),com:q('mfCom')};
+  Object.keys(F).forEach(k=>{F[k].value=cfg[k];F[k].addEventListener('input',()=>{cfg[k]=F[k].value;saveCfg()})});
+  const msg=t=>{q('mfMsg').textContent=t||''};
+
+  /* one form = one village + one CUP capture date + one capturing volunteer */
+  function groups(){
+    const st=T.store(),by=T.byId(),m={};
+    Object.keys(st).forEach(id=>{
+      const r=st[id],x=by[id];if(!r||!r.p||!x)return;
+      const k=[x.village||'',r.p,r.pb||''].join('|');
+      (m[k]||(m[k]={village:x.village||'',date:r.p,by:r.pb||'',rcs:[]})).rcs.push(x);
+    });
+    const a=Object.keys(m).map(k=>m[k]);
+    a.forEach(g=>g.rcs.sort((p,c)=>String(p.id).localeCompare(String(c.id))));
+    a.sort((p,c)=>p.village.localeCompare(c.village,'km')||p.date.localeCompare(c.date)||p.by.localeCompare(c.by));
+    return a;
+  }
+  function fillSelects(){
+    const all=groups(),vSel=q('mfVillage'),gSel=q('mfGroup'),keepV=vSel.value,keepG=gSel.value;
+    const cnt={};all.forEach(g=>cnt[g.village]=(cnt[g.village]||0)+1);
+    vSel.innerHTML='<option value="">ភូមិទាំងអស់ / All villages ('+all.length+' forms)</option>'+Object.keys(cnt).sort((a,b)=>a.localeCompare(b,'km')).map(v=>`<option value="${esc(v)}">${esc(v)} (${cnt[v]})</option>`).join('');
+    vSel.value=cnt[keepV]?keepV:'';
+    const list=all.filter(g=>!vSel.value||g.village===vSel.value);
+    gSel.innerHTML='<option value="">ទាំងអស់ / All ('+list.length+' forms)</option>'+all.map((g,i)=>({g:g,i:i})).filter(o=>!vSel.value||o.g.village===vSel.value)
+      .map(o=>`<option value="${o.i}">${vSel.value?'':esc(o.g.village)+' · '}${esc(o.g.date)} · ${esc(o.g.by||'—')} · ${o.g.rcs.length} RC</option>`).join('');
+    gSel.value=[...gSel.options].some(o=>o.value===keepG)?keepG:'';
+    return all;
+  }
+  const selected=()=>{const all=groups(),v=q('mfVillage').value,g=q('mfGroup').value;
+    if(g!==''&&all[+g]&&(!v||all[+g].village===v))return [all[+g]];
+    return all.filter(x=>!v||x.village===v)};
+
+  /* ----- document ----- */
+  const COLS=[['លេខកូដកុមារ',31],['ឈ្មោះកុមារ',32],['ភេទ',9],['ឈ្មោះភូមិ',19],['លេខកូដភូមិ',13],['អាយុ',8],['ស្ថានភាពកុមារក្នុងកម្មវិធីទំនុកបំរុង',31]]
+    .concat(['វត្តមាន','សុខភាព','ការសិក្សា','ការការពារ','ការចូលរួម'].reduce((a,n)=>a.concat([[n,10],['មូលហេតុ',16]]),[]));
+  const NC=COLS.length;
+  const dots=(s,n)=>s?esc(s):'.'.repeat(n);
+  function pageHtml(g,rows,start){
+    const H=(cls,inner)=>`<tr class="mf-h ${cls||''}"><td colspan="${NC}">${inner}</td></tr>`;
+    const head=
+      H('t','បញ្ជីរត្រួតពិនិត្យកុមារទំនុកបំរុងដោយសហគមន៍នៃកម្មវិធីតំបន់ស្រុកមង្គលបុរី ២')+
+      H('','ភូមិៈ <b>'+esc(g.village)+'</b> &nbsp; ឃុំៈ <b>'+dots(cfg.com.trim(),30)+'</b> &nbsp; ស្រុក មង្គលបូរី ខេត្តបន្ទាយមានជ័យ')+
+      H('','តាមដានកុមារក្នុងសកម្មភាព៖ <b>'+dots(cfg.a1.trim(),60)+'</b>')+
+      H('','សកម្មភាពទី2: <b>'+dots(cfg.a2.trim(),60)+'</b>')+
+      H('','សកម្មភាពទី3: <b>'+dots(cfg.a3.trim(),60)+'</b>')+
+      H('','ឈ្មោះអ្នកត្រួតពិនិត្យៈ <b>'+dots(g.by,30)+'</b> &nbsp; តួនាទីៈ <b>'+ROLE+'</b> &nbsp; ហត្ថលេខាៈ ................................ &nbsp; លេខទូរស័ព្ទ: .................................. &nbsp; ថ្ងៃទីៈ <b>'+kdate(g.date)+'</b>');
+    const cg='<colgroup>'+COLS.map(c=>`<col style="width:${c[1]}mm">`).join('')+'</colgroup>';
+    const th='<tr>'+COLS.map(c=>`<th>${esc(c[0])}</th>`).join('')+'</tr>';
+    const body=rows.map(x=>{
+      let t=`<tr class="mf-r"><td class="l">${esc(x.id)}</td><td class="l">${esc(x.name)}</td><td>${esc(x.gender)}</td><td class="l">${esc(x.village||g.village)}</td><td></td><td>${esc(x.age)}</td><td class="l">${esc(x.status)}</td>`;
+      for(let i=0;i<5;i++)t+=`<td class="ok">${GOOD}</td><td></td>`;
+      return t+'</tr>';
+    }).join('');
+    return `<section class="mf-page"><table class="mf-tb">${cg}<thead>${head}${th}</thead><tbody>${body}</tbody></table></section>`;
+  }
+  function bodyHtml(gs,perPage){
+    let out='';
+    gs.forEach(g=>{
+      const n=perPage||g.rcs.length||1;
+      for(let i=0;i<g.rcs.length;i+=n)out+=pageHtml(g,g.rcs.slice(i,i+n),i);
+    });
+    return out;
+  }
+  const CSS=`body{margin:0;font-family:"Khmer OS Battambang","Noto Sans Khmer",Arial,sans-serif}
+.mf-tb{border-collapse:collapse;width:100%;table-layout:fixed;font-size:9pt;color:#000}
+.mf-tb td,.mf-tb th{border:1px solid #000;padding:1px 2px;text-align:center;vertical-align:middle;line-height:1.4;overflow:hidden}
+.mf-tb td.l{text-align:left}.mf-tb th{background:#eee;font-weight:700}
+.mf-tb .mf-h td{border:none;text-align:left;padding:.6mm 1mm;font-size:10pt}
+.mf-tb .mf-h.t td{text-align:center;font-weight:700;font-size:13pt;padding-bottom:2mm}
+.mf-tb td.ok{font-size:12pt;font-weight:700}.mf-tb .mf-r td{height:8mm}
+.mf-page{page-break-after:always;break-after:page}.mf-page:last-child{page-break-after:auto;break-after:auto}
+@page{size:A4 landscape;margin:7mm}`;
+  const fullDoc=(inner,excel)=>`<!doctype html><html lang="km" ${excel?'xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"':''}><head><meta charset="utf-8"><title>Monitoring form</title><style>${CSS}</style></head><body>${inner}</body></html>`;
+  function printHtml(html){
+    const f=document.createElement('iframe');f.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+    document.body.appendChild(f);const d=f.contentWindow.document;d.open();d.write(html);d.close();
+    setTimeout(()=>{try{f.contentWindow.focus();f.contentWindow.print()}catch(e){}setTimeout(()=>f.remove(),60000)},500);
+  }
+  const fileSafe=s=>String(s||'').replace(/[\\/:*?"<>|\s]+/g,'_').slice(0,40);
+  function download(name,text,type){
+    const a=document.createElement('a'),u=URL.createObjectURL(new Blob(['﻿'+text],{type:type}));
+    a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);
+  }
+  function need(){const gs=selected();if(!gs.length){msg('មិនទាន់មានកុមារដែលបានថត CUP ទេ / No CUP captures yet.');return null}return gs}
+
+  q('mfPrev').addEventListener('click',()=>{
+    const gs=need();if(!gs)return;
+    const p=q('mfPreview'),shown=gs.slice(0,3);
+    p.innerHTML=bodyHtml(shown,ROWS_PER_PAGE);p.style.display='block';
+    msg(gs.length+' form(s)'+(gs.length>shown.length?' · showing first '+shown.length:'')+' · '+gs.reduce((a,g)=>a+g.rcs.length,0)+' RC');
+  });
+  q('mfPrint').addEventListener('click',()=>{
+    const gs=need();if(!gs)return;
+    printHtml(fullDoc(bodyHtml(gs,ROWS_PER_PAGE)));msg('Opening print dialog… (choose "Save as PDF" to keep a file)');
+  });
+  q('mfXls').addEventListener('click',()=>{
+    const gs=need();if(!gs)return;
+    const v=q('mfVillage').value,one=gs.length===1?gs[0]:null;
+    const sep=gs.length>1?'<br style="mso-data-placement:same-cell">':'';
+    download('MonitoringForm_'+(one?fileSafe(one.village)+'_'+one.date:(v?fileSafe(v):'All')+'_'+gs.length+'forms')+'_'+T.today()+'.xls',
+      fullDoc(gs.map(g=>bodyHtml([g]).replace('<section class="mf-page">','<section>')+'<table><tr><td></td></tr></table>').join(sep),true),'application/vnd.ms-excel;charset=utf-8');
+    msg('✓ Downloaded '+gs.length+' form(s)');
+  });
+  q('mfVillage').addEventListener('change',()=>{q('mfGroup').value='';fillSelects();q('mfPreview').style.display='none';msg('')});
+  q('mfGroup').addEventListener('change',()=>{q('mfPreview').style.display='none';msg('')});
+  ['mfVillage','mfGroup'].forEach(id=>q(id).addEventListener('mousedown',fillSelects));
+  document.getElementById('tabs').addEventListener('click',()=>setTimeout(fillSelects,0));
+  window.addEventListener('rc-login',()=>setTimeout(fillSelects,300));
+  fillSelects();
+  window.rcMonForm={refresh:fillSelects,groups:groups,html:()=>bodyHtml(selected(),ROWS_PER_PAGE)};
 })();
 </script>
 
