@@ -158,7 +158,8 @@ input,select,button{font:inherit;border:1px solid #cbc5bb;border-radius:10px;pad
 </div>
 <div id="mfMap" class="mf-map"></div>
 <div class="tk-tools"><select id="mfVillage"></select><select id="mfGroup"></select></div>
-<div class="tk-tools"><button id="mfPrev" class="primary">👁 Preview / មើលជាមុន</button><button id="mfPrint">🖨 Print / PDF</button><button id="mfXls">⬇ Download Excel</button><span class="tk-count" id="mfMsg"></span></div>
+<div id="mfHzBox" class="mf-map"></div>
+<div class="tk-tools"><button id="mfPrev" class="primary">👁 Preview / មើលជាមុន</button><button id="mfPrint">🖨 Print / PDF</button><button id="mfXls">⬇ Download Excel</button><button id="mfHz" title="Participation/Support/Benefits rows for Horizon">⬇ Horizon CSV</button><span class="tk-count" id="mfMsg"></span></div>
 <div id="mfPreview" class="mf-preview" style="display:none"></div>
 <h2>Drop reports / របាយការណ៍កុមារចាកចេញ</h2>
 <div class="tk-dr"><small>ទាញយករបាយការណ៍កុមារចាកចេញដែលបានបំពេញ និងរក្សាទុករួច ជាឯកសារតែមួយ (មួយទំព័រ A4 ក្នុងមួយកុមារ)។ បើកឯកសារ រួចចុច «បោះពុម្ព» ដើម្បីរក្សាទុកជា PDF។</small></div>
@@ -1606,6 +1607,49 @@ $('#pdf').onclick=async()=>{let list=filtered();if(!list.length){alert('No match
     download('MonitoringForm_'+(one?fileSafe(one.village)+'_'+one.date:(v?fileSafe(v):'All')+'_'+gs.length+'forms')+'_'+T.today()+'.xls',
       fullDoc(gs.map(g=>bodyHtml([g]).replace('<section class="mf-page">','<section>')+'<table><tr><td></td></tr></table>').join(sep),true),'application/vnd.ms-excel;charset=utf-8');
     msg('✓ Downloaded '+gs.length+' form(s)');
+  });
+
+  /* ----- Horizon export: one row per child per activity, in the Horizon "Participation" form layout ----- */
+  const HZ_T={CPA:'CPA - Child Participation',SUP:'SUP - Child Support'};
+  const HZ=[
+    {k:'CPA|4',t:'CPA',d:'4 - Child protection awareness workshop/training',c:'Child protection awareness session'},
+    {k:'CPA|19',t:'CPA',d:'19 - Child rights workshop/training',c:'Child rights awareness session'},
+    {k:'CPA|80',t:'CPA',d:'80 - Hygiene workshop/training',c:'Personal hygiene and health awareness session'},
+    {k:'CPA|59',t:'CPA',d:'59 - Life skills workshop/training',c:'Life skills session'},
+    {k:'CPA|101',t:'CPA',d:'101 - Child Friendly Spaces Participation',c:'Child Friendly Space participation'},
+    {k:'CPA|11',t:'CPA',d:'11 - Health education workshop/training',c:'Health education session'},
+    {k:'CPA|12',t:'CPA',d:'12 - Reading/writing workshop/training',c:'Reading and writing session'},
+    {k:'CPA|20',t:'CPA',d:"20 - Children's clubs participation",c:"Children's club participation"},
+    {k:'CPA|24',t:'CPA',d:'24 - Value-based education participation',c:'Value-based education participation'},
+    {k:'CPA|96',t:'CPA',d:'96 - Violence prevention workshop/training',c:'Violence prevention session'},
+    {k:'CPA|74',t:'CPA',d:'74 - Disaster risk reduction/management workshop/training',c:'Disaster risk reduction session'},
+    {k:'CPA|3',t:'CPA',d:'3 - Birthday celebration participation',c:'Birthday celebration participation'},
+    {k:'SUP|18',t:'SUP',d:'18 - School books',c:'Distribution of notebooks / school supplies'},
+    {k:'SUP|47',t:'SUP',d:'47 - Bicycles',c:'Bicycle distribution'},
+    {k:'SUP|28',t:'SUP',d:'28 - Immunizations',c:'Immunization support'}
+  ];
+  const HK='rc_monform_hz_v1',HZD={a1:'CPA|4',a2:'SUP|18',a3:'CPA|80'};
+  let hz=Object.assign({},HZD);
+  try{const c=JSON.parse(localStorage.getItem(HK)||'null');if(c&&typeof c==='object')['a1','a2','a3'].forEach(k=>{if(typeof c[k]==='string')hz[k]=c[k]})}catch(e){}
+  function renderHz(){
+    const box=q('mfHzBox');if(!box)return;
+    box.innerHTML='<small>Horizon: activity → Type / Description (Programming Category and CWB Objective are left blank to select in Horizon)</small>'
+      +['a1','a2','a3'].map(k=>`<div class="mf-mr"><b>${esc((cfg[k]||'').trim()||k)}</b> →<select data-hz="${k}"><option value="">— skip —</option>${HZ.map(o=>`<option value="${o.k}">${esc(o.d)} (${o.t})</option>`).join('')}</select></div>`).join('');
+    box.querySelectorAll('select').forEach(sel=>{sel.value=hz[sel.dataset.hz]||'';sel.addEventListener('change',()=>{hz[sel.dataset.hz]=sel.value;try{localStorage.setItem(HK,JSON.stringify(hz))}catch(e){}})});
+  }
+  ['a1','a2','a3'].forEach(k=>F[k].addEventListener('input',renderHz));
+  renderHz();
+  const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const hzDate=iso=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(iso||'');return m?m[3]+'-'+MON[+m[2]-1]+'-'+m[1]:''};
+  const csvc=c=>{c=String(c==null?'':c);return /[",\n\r]/.test(c)?'"'+c.replace(/"/g,'""')+'"':c};
+  q('mfHz').addEventListener('click',()=>{
+    const gs=need();if(!gs)return;
+    const acts=['a1','a2','a3'].map(k=>HZ.find(o=>o.k===hz[k])).filter(Boolean);
+    if(!acts.length){msg('Choose at least one activity mapping above.');return}
+    const rows=[['RC ID','Child name','Village','Participation/Support/Benefits Date','Participation/Support/Benefits Type','Participation/Support/Benefits Description','Programming Category','CWB Objective','Activity Description or Participation/Support Comment(s)']];
+    gs.forEach(g=>g.rcs.forEach(x=>acts.forEach(a=>rows.push([x.id,x.name,x.village||g.village,hzDate(g.date),HZ_T[a.t],a.d,'','',a.c]))));
+    download('Horizon_participation_'+T.today()+'.csv',rows.map(r=>r.map(csvc).join(',')).join('\r\n'),'text/csv;charset=utf-8');
+    msg('✓ Horizon CSV: '+(rows.length-1)+' row(s)');
   });
   q('mfVillage').addEventListener('change',()=>{q('mfGroup').value='';fillSelects();q('mfPreview').style.display='none';msg('')});
   q('mfGroup').addEventListener('change',()=>{q('mfPreview').style.display='none';msg('')});
