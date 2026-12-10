@@ -111,7 +111,8 @@ input,select,button{font:inherit;border:1px solid #cbc5bb;border-radius:10px;pad
 @media print{.dr-wrap{display:none!important}}
 .mf-acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:8px;margin:8px 0}
 .mf-acts label{display:flex;flex-direction:column;gap:3px;font-size:12.5px;color:var(--muted)}
-.mf-acts input{padding:7px 10px;font-size:13px;color:var(--ink)}
+.mf-acts input,.mf-acts select{padding:7px 10px;font-size:13px;color:var(--ink)}
+.mf-map{margin:8px 0;font-size:12.5px}.mf-map .mf-mr{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0}.mf-map select{padding:5px 8px;font-size:12.5px;max-width:100%}.mf-map small{color:var(--muted)}
 .mf-preview{margin-top:10px;border:1px solid #cfd6d1;border-radius:8px;background:#fff;padding:10px;max-height:70vh;overflow:auto}
 .mf-preview .mf-page{margin-bottom:18px;min-width:900px}
 .mf-tb{border-collapse:collapse;width:100%;table-layout:fixed;font-size:11.5px;color:#000}
@@ -153,8 +154,9 @@ input,select,button{font:inherit;border:1px solid #cbc5bb;border-radius:10px;pad
 <label>តាមដានកុមារក្នុងសកម្មភាព៖<input id="mfA1" autocomplete="off"></label>
 <label>សកម្មភាពទី2:<input id="mfA2" autocomplete="off"></label>
 <label>សកម្មភាពទី3:<input id="mfA3" autocomplete="off"></label>
-<label>ឃុំ (ស្រេចចិត្ត):<input id="mfCom" autocomplete="off" placeholder="ឈ្មោះឃុំ"></label>
+<label>ឃុំ:<select id="mfCom"><option value=""></option><option value="តាឡំ">តាឡំ</option><option value="ស្រះរាំង">ស្រះរាំង</option><option value="បន្ទាយនាង">បន្ទាយនាង</option></select></label>
 </div>
+<div id="mfMap" class="mf-map"></div>
 <div class="tk-tools"><select id="mfVillage"></select><select id="mfGroup"></select></div>
 <div class="tk-tools"><button id="mfPrev" class="primary">👁 Preview / មើលជាមុន</button><button id="mfPrint">🖨 Print / PDF</button><button id="mfXls">⬇ Download Excel</button><span class="tk-count" id="mfMsg"></span></div>
 <div id="mfPreview" class="mf-preview" style="display:none"></div>
@@ -1469,6 +1471,20 @@ $('#pdf').onclick=async()=>{let list=filtered();if(!list.length){alert('No match
   const KD='០១២៣៤៥៦៧៨៩',kh=s=>String(s).replace(/\d/g,d=>KD[d]);
   const kdate=iso=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(iso||'');return m?kh(m[3]+'/'+m[2]+'/'+m[1]):''};
   const ROLE='អ្នកស្ម័គ្រចិត្តដើម្បីកុមារ';
+  /* participants (from participant_export.xlsx): n = full name, m = phone, c = commune */
+  const PEOPLE=[{"n":"ឡត ណាឡែន","m":"011759511","c":"ស្រះរាំង"},{"n":"នន់ ជីវិន","m":"012744912","c":"ស្រះរាំង"},{"n":"ឡុង ផល្លី","m":"017317298","c":"តាឡំ"},{"n":"ណាត ពិន","m":"067684242","c":"ស្រះរាំង"},{"n":"ទួត សាវៃ","m":"069728658","c":"ស្រះរាំង"},{"n":"សយកេសរ","m":"069916464","c":"បន្តាយនាង"},{"n":"វឿន រំភើប","m":"070692249","c":"បន្តាយនាង"},{"n":"តូនរ៉ូហ្វីអាស","m":"0712407705","c":"តាឡំ"},{"n":"យឺ ស្រីនាត","m":"077925759","c":"តាឡំ"},{"n":"ភួនគិមយិន","m":"078564265","c":"តាឡំ"},{"n":"យុន ស៊ីថា","m":"081211144","c":"ស្រះរាំង"},{"n":"សេង លីហួន","m":"081261235","c":"បន្ទាយនាង"},{"n":"ហួតវ៉ាន់ឈួ","m":"086849137","c":"ស្រះរាំង"},{"n":"ង៉ា ដាណេ","m":"0882530081","c":"តាឡំ"},{"n":"សាប់គឹមហួន","m":"0884408049","c":"តាឡំ"},{"n":"ចៅ យៀកលិញ","m":"0887970311","c":"បន្តាយនាង"},{"n":"ចាន់ សុខី","m":"092808003","c":"ស្រះរាំង"},{"n":"អ៊ា សុភាន់","m":"093312014","c":"ស្រះរាំង"},{"n":"សាន់ ចាន់រីន","m":"095354559","c":"ស្រះរាំង"}];
+  const nz=s=>String(s==null?'':s).replace(/[\u200b\u200c\u200d\s]/g,'');
+  /* login/display name -> full name in the participant sheet (add more pairs here if needed) */
+  const ALIAS={'ហ៊ីរាស់':'តូនរ៉ូហ្វីអាស'};
+  const PK='rc_monform_people_v1';
+  let pmap={};try{const m=JSON.parse(localStorage.getItem(PK)||'null');if(m&&typeof m==='object')pmap=m}catch(e){}
+  const savePmap=()=>{try{localStorage.setItem(PK,JSON.stringify(pmap))}catch(e){}};
+  const byName=n=>PEOPLE.find(p=>nz(p.n)===nz(n))||null;
+  function personFor(by){
+    const k=nz(by);if(!k)return null;
+    if(Object.prototype.hasOwnProperty.call(pmap,k))return pmap[k]?byName(pmap[k]):null;   /* chosen by the user ('' = none) */
+    return byName(by)||(ALIAS[by]&&byName(ALIAS[by]))||(ALIAS[k]&&byName(ALIAS[k]))||null;
+  }
   const ROWS_PER_PAGE=14, GOOD='✓';
   const MK='rc_monform_v1';
   const DEF={a1:'ផ្សព្វផ្សាយពីកិច្ចការពារកុមារ និងសិទ្ធិកុមារ',a2:'ចែកសៀវភៅសរសេរ',a3:'ផ្សព្វផ្សាយពីអនាម័យសុខភាពខ្លួនប្រាណ',com:''};
@@ -1476,7 +1492,7 @@ $('#pdf').onclick=async()=>{let list=filtered();if(!list.length){alert('No match
   try{const c=JSON.parse(localStorage.getItem(MK)||'null');if(c&&typeof c==='object')Object.keys(DEF).forEach(k=>{if(typeof c[k]==='string')cfg[k]=c[k].slice(0,300)})}catch(e){}
   const saveCfg=()=>{try{localStorage.setItem(MK,JSON.stringify(cfg))}catch(e){}};
   const F={a1:q('mfA1'),a2:q('mfA2'),a3:q('mfA3'),com:q('mfCom')};
-  Object.keys(F).forEach(k=>{F[k].value=cfg[k];F[k].addEventListener('input',()=>{cfg[k]=F[k].value;saveCfg()})});
+  Object.keys(F).forEach(k=>{F[k].value=cfg[k];['input','change'].forEach(ev=>F[k].addEventListener(ev,()=>{cfg[k]=F[k].value;saveCfg()}))});
   const msg=t=>{q('mfMsg').textContent=t||''};
 
   /* one form = one village + one CUP capture date + one capturing volunteer */
@@ -1501,7 +1517,19 @@ $('#pdf').onclick=async()=>{let list=filtered();if(!list.length){alert('No match
     gSel.innerHTML='<option value="">ទាំងអស់ / All ('+list.length+' forms)</option>'+all.map((g,i)=>({g:g,i:i})).filter(o=>!vSel.value||o.g.village===vSel.value)
       .map(o=>`<option value="${o.i}">${vSel.value?'':esc(o.g.village)+' · '}${esc(o.g.date)} · ${esc(o.g.by||'—')} · ${o.g.rcs.length} RC</option>`).join('');
     gSel.value=[...gSel.options].some(o=>o.value===keepG)?keepG:'';
+    renderMap(all);
     return all;
+  }
+  function renderMap(all){
+    const box=q('mfMap');if(!box)return;
+    const users=[...new Set(all.map(g=>g.by).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'km'));
+    if(!users.length){box.innerHTML='';return}
+    const opts=PEOPLE.slice().sort((a,b)=>a.n.localeCompare(b.n,'km')).map(p=>`<option value="${esc(p.n)}">${esc(p.n)} · ${esc(p.m)}</option>`).join('');
+    box.innerHTML='<small>ឈ្មោះអ្នកត្រួតពិនិត្យ និងលេខទូរស័ព្ទ (ពីបញ្ជី participant)៖</small>'+users.map((u,i)=>{
+      const p=personFor(u);
+      return `<div class="mf-mr"><b>${esc(u)}</b> →<select data-u="${esc(u)}"><option value="">— ${p?'':'មិនទាន់ជ្រើស / '}none —</option>${opts}</select><small>${p?esc(kh(p.m)):''}</small></div>`}).join('');
+    box.querySelectorAll('select').forEach(sel=>{const p=personFor(sel.dataset.u);sel.value=p?p.n:'';
+      sel.addEventListener('change',()=>{pmap[nz(sel.dataset.u)]=sel.value;savePmap();renderMap(groups());q('mfPreview').style.display='none'})});
   }
   const selected=()=>{const all=groups(),v=q('mfVillage').value,g=q('mfGroup').value;
     if(g!==''&&all[+g]&&(!v||all[+g].village===v))return [all[+g]];
@@ -1513,6 +1541,7 @@ $('#pdf').onclick=async()=>{let list=filtered();if(!list.length){alert('No match
   const NC=COLS.length;
   const dots=(s,n)=>s?esc(s):'.'.repeat(n);
   function pageHtml(g,rows,start){
+    const pp=personFor(g.by);
     const H=(cls,inner)=>`<tr class="mf-h ${cls||''}"><td colspan="${NC}">${inner}</td></tr>`;
     const head=
       H('t','បញ្ជីរត្រួតពិនិត្យកុមារទំនុកបំរុងដោយសហគមន៍នៃកម្មវិធីតំបន់ស្រុកមង្គលបុរី ២')+
@@ -1520,7 +1549,7 @@ $('#pdf').onclick=async()=>{let list=filtered();if(!list.length){alert('No match
       H('','តាមដានកុមារក្នុងសកម្មភាព៖ <b>'+dots(cfg.a1.trim(),60)+'</b>')+
       H('','សកម្មភាពទី2: <b>'+dots(cfg.a2.trim(),60)+'</b>')+
       H('','សកម្មភាពទី3: <b>'+dots(cfg.a3.trim(),60)+'</b>')+
-      H('','ឈ្មោះអ្នកត្រួតពិនិត្យៈ <b>'+dots(g.by,30)+'</b> &nbsp; តួនាទីៈ <b>'+ROLE+'</b> &nbsp; ហត្ថលេខាៈ ................................ &nbsp; លេខទូរស័ព្ទ: .................................. &nbsp; ថ្ងៃទីៈ <b>'+kdate(g.date)+'</b>');
+      H('','ឈ្មោះអ្នកត្រួតពិនិត្យៈ <b>'+dots(pp?pp.n:g.by,30)+'</b> &nbsp; តួនាទីៈ <b>'+ROLE+'</b> &nbsp; ហត្ថលេខាៈ ................................ &nbsp; លេខទូរស័ព្ទ: <b>'+(pp&&pp.m?esc(kh(pp.m)):'..................................')+'</b> &nbsp; ថ្ងៃទីៈ <b>'+kdate(g.date)+'</b>');
     const cg='<colgroup>'+COLS.map(c=>`<col style="width:${c[1]}mm">`).join('')+'</colgroup>';
     const th='<tr>'+COLS.map(c=>`<th>${esc(c[0])}</th>`).join('')+'</tr>';
     const body=rows.map(x=>{
