@@ -159,7 +159,7 @@ input,select,button{font:inherit;border:1px solid #cbc5bb;border-radius:10px;pad
 <div id="mfMap" class="mf-map"></div>
 <div class="tk-tools"><select id="mfVillage"></select><select id="mfGroup"></select></div>
 <div id="mfHzBox" class="mf-map"></div>
-<div class="tk-tools"><button id="mfPrev" class="primary">👁 Preview / មើលជាមុន</button><button id="mfPrint">🖨 Print / PDF</button><button id="mfXls">⬇ Download Excel</button><button id="mfHz" title="Participation/Support/Benefits rows for Horizon">⬇ Horizon CSV</button><button id="mfEdu" title="Education rows for Horizon: monitoring date = CUP date, Formal, attending regularly = Yes, sighted = Yes">⬇ Horizon Education CSV</button><span class="tk-count" id="mfMsg"></span></div>
+<div class="tk-tools"><button id="mfPrev" class="primary">👁 Preview / មើលជាមុន</button><button id="mfPrint">🖨 Print / PDF</button><button id="mfXls">⬇ Download Excel</button><button id="mfHz" title="Participation/Support/Benefits rows for Horizon">⬇ Horizon CSV</button><button id="mfList" title="Load the school student list (xlsx). Education level and grade are taken from it">📚 Student list (xlsx)</button><button id="mfListClr" title="Forget the loaded student list">✕</button><button id="mfEdu" title="Education rows for Horizon. Only children found in the student list are exported: date = CUP date, level and grade from the list, Formal, attending regularly = Yes, sighted = Yes">⬇ Horizon Education CSV</button><span class="tk-count" id="mfStuN"></span><span class="tk-count" id="mfMsg"></span></div>
 <div id="mfPreview" class="mf-preview" style="display:none"></div>
 <h2>Drop reports / របាយការណ៍កុមារចាកចេញ</h2>
 <div class="tk-dr"><small>ទាញយករបាយការណ៍កុមារចាកចេញដែលបានបំពេញ និងរក្សាទុករួច ជាឯកសារតែមួយ (មួយទំព័រ A4 ក្នុងមួយកុមារ)។ បើកឯកសារ រួចចុច «បោះពុម្ព» ដើម្បីរក្សាទុកជា PDF។</small></div>
@@ -1651,13 +1651,70 @@ $('#pdf').onclick=async()=>{let list=filtered();if(!list.length){alert('No match
     download('Horizon_participation_'+T.today()+'.csv',rows.map(r=>r.map(csvc).join(',')).join('\r\n'),'text/csv;charset=utf-8');
     msg('✓ Horizon CSV: '+(rows.length-1)+' row(s)');
   });
-  /* ----- Horizon Education export: one row per child, date = CUP capture date; level / grade / favourite subject stay as Horizon pre-fills them ----- */
+  /* ----- Horizon Education export. Level and grade come from the SCHOOL STUDENT LIST (xlsx), not from the RC list.
+     Only children found in the student list (by RC ID) are exported; the others are skipped. ----- */
+  const SK='rc_monform_stulist_v1';
+  let stu={};try{const c=JSON.parse(localStorage.getItem(SK)||'null');if(c&&typeof c==='object')stu=c}catch(e){}
+  const saveStu=()=>{try{localStorage.setItem(SK,JSON.stringify(stu))}catch(e){}};
+  const stuCount=()=>Object.keys(stu).length;
+  const showStu=()=>{const el=q('mfStuN');if(el)el.textContent=stuCount()?'📚 '+stuCount()+' children with RC ID in the student list':'No student list loaded'};
+  async function readXlsx(buf){   /* minimal .xlsx reader (zip + xml), no library needed */
+    const u=new Uint8Array(buf),dv=new DataView(buf),dec=b=>new TextDecoder().decode(b);
+    let e=u.length-22;while(e>=0&&dv.getUint32(e,true)!==0x06054b50)e--;
+    if(e<0)throw new Error('Not an .xlsx file');
+    const n=dv.getUint16(e+10,true);let p=dv.getUint32(e+16,true);const files={};
+    for(let i=0;i<n;i++){const nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true);
+      files[dec(u.subarray(p+46,p+46+nl))]={m:dv.getUint16(p+10,true),c:dv.getUint32(p+20,true),o:dv.getUint32(p+42,true)};p+=46+nl+xl+cl}
+    const get=async nm=>{const f=files[nm];if(!f)return null;const o=f.o,ln=dv.getUint16(o+26,true),lx=dv.getUint16(o+28,true),d=u.subarray(o+30+ln+lx,o+30+ln+lx+f.c);
+      if(f.m===0)return dec(d);return await new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text()};
+    const xml=t=>new DOMParser().parseFromString(t,'application/xml');
+    const ss=[];const sx=await get('xl/sharedStrings.xml');
+    if(sx)xml(sx).querySelectorAll('si').forEach(si=>ss.push([...si.querySelectorAll('t')].map(t=>t.textContent).join('')));
+    const col=r=>{let n=0;String(r).replace(/[A-Z]/g,ch=>{n=n*26+ch.charCodeAt(0)-64});return n-1};
+    const sheets=[];
+    for(const nm of Object.keys(files).filter(k=>/^xl\/worksheets\/sheet\d+\.xml$/.test(k)).sort((x,y)=>parseInt(x.match(/\d+/)[0])-parseInt(y.match(/\d+/)[0]))){
+      const rows=[];xml(await get(nm)).querySelectorAll('row').forEach(r=>{const a=[];
+        r.querySelectorAll('c').forEach(c=>{const i=col(c.getAttribute('r')),t=c.getAttribute('t'),v=c.querySelector('v');
+          a[i]=t==='s'&&v?ss[+v.textContent]:t==='inlineStr'?[...c.querySelectorAll('t')].map(x=>x.textContent).join(''):v?v.textContent:''});
+        rows.push(a)});
+      sheets.push(rows)}
+    return sheets;
+  }
+  const KDI={'០':0,'១':1,'២':2,'៣':3,'៤':4,'៥':5,'៦':6,'៧':7,'៨':8,'៩':9};
+  function classNo(c){   /* ថ្នាក់ទី៤ -> 4 ; មត្តេយ្យ -> 0 ; '' -> null */
+    c=String(c||'').replace(/[​\s]/g,'');if(!c)return null;
+    if(/^មត្តេយ្យ/.test(c))return 0;
+    const m=c.match(/[០-៩0-9]+/);if(!m)return null;
+    return +m[0].split('').map(d=>KDI[d]!==undefined?KDI[d]:d).join('');
+  }
+  const eduLevel=g=>g===0?'2 - Kindergarten':g<=6?'3 - Primary school':g<=9?'4 - Secondary school':g<=12?'9 - Junior high school':'6 - College/university';
+  async function loadStu(files){
+    let add=0,sheets=0;
+    for(const f of files){
+      try{
+        for(const rows of await readXlsx(await f.arrayBuffer())){
+          const h=rows.findIndex(r=>r&&r.some(c=>/^RC ID$/i.test(String(c).trim())));if(h<0)continue;sheets++;
+          const H=rows[h].map(c=>String(c==null?'':c).trim()),ic=H.findIndex(c=>/^RC ID$/i.test(c)),icl=H.findIndex(c=>/^Class$/i.test(c)),inm=H.findIndex(c=>/^Name$/i.test(c));
+          rows.slice(h+1).forEach(r=>{const id=String(r[ic]||'').trim();if(!/^CAM-/i.test(id))return;const g=classNo(r[icl]);if(g==null)return;
+            stu[id]={g:g,c:String(r[icl]||'').trim(),n:String(r[inm]||'').trim()};add++});
+        }
+      }catch(err){msg('⚠ '+f.name+': '+err.message);return}
+    }
+    saveStu();showStu();msg('✓ Student list: '+add+' children with RC ID read ('+sheets+' sheet(s)).');
+  }
+  q('mfList').addEventListener('click',()=>{const i=document.createElement('input');i.type='file';i.accept='.xlsx';i.multiple=true;i.onchange=()=>{if(i.files.length)loadStu([...i.files])};i.click()});
+  q('mfListClr').addEventListener('click',()=>{if(!stuCount()||confirm('Forget the loaded student list?')){stu={};saveStu();showStu();msg('')}});
+  showStu();
   q('mfEdu').addEventListener('click',()=>{
     const gs=need();if(!gs)return;
-    const rows=[['RC ID','Child name','Village','Education Monitoring Date','Education Type','Attending Education Regularly?','Was the Child Sighted?','Education (RC list)']];
-    gs.forEach(g=>g.rcs.forEach(x=>rows.push([x.id,x.name,x.village||g.village,hzDate(g.date),'Formal','Yes','Yes',x.education||''])));
+    if(!stuCount()){msg('Load the school student list (xlsx) first: 📚 Student list.');return}
+    const rows=[['RC ID','Child name','Village','Education Monitoring Date','Education Type','Education Level','Grade/Year','Attending Education Regularly?','Was the Child Sighted?','Class (student list)','Education (RC list)']];
+    let skip=0;
+    gs.forEach(g=>g.rcs.forEach(x=>{const s=stu[x.id];if(!s){skip++;return}
+      rows.push([x.id,x.name,x.village||g.village,hzDate(g.date),'Formal',eduLevel(s.g),s.g,'Yes','Yes',s.c,x.education||''])}));
+    if(rows.length<2){msg('No CUP child is in the student list ('+skip+' skipped). Nothing to export.');return}
     download('Horizon_education_'+T.today()+'.csv',rows.map(r=>r.map(csvc).join(',')).join('\r\n'),'text/csv;charset=utf-8');
-    msg('✓ Horizon Education CSV: '+(rows.length-1)+' row(s)');
+    msg('✓ Horizon Education CSV: '+(rows.length-1)+' child(ren)'+(skip?' · '+skip+' skipped (not in the student list)':''));
   });
   q('mfVillage').addEventListener('change',()=>{q('mfGroup').value='';fillSelects();q('mfPreview').style.display='none';msg('')});
   q('mfGroup').addEventListener('change',()=>{q('mfPreview').style.display='none';msg('')});
