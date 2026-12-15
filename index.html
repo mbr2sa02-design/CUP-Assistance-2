@@ -1278,7 +1278,7 @@ $('#pdf').onclick=async()=>{let list=filtered();if(!list.length){alert('No match
   }
   function saveForm(printed){
     data.saved=T.today();if(printed)data.printed=T.today();data.by=T.who();
-    DS.forms[cur.id]=cleanForm(data);remember();persist();dirty=false;T.refresh();updateDlUI();
+    DS.forms[cur.id]=cleanForm(data);remember();persist();touchDrop(cur.id);dirty=false;T.refresh();updateDlUI();
   }
   function openDrop(id){
     const x=T.byId()[id];if(!x)return;
@@ -1308,7 +1308,7 @@ $('#pdf').onclick=async()=>{let list=filtered();if(!list.length){alert('No match
   });
   q('drReset').addEventListener('click',()=>{
     if(!confirm('កំណត់ទម្រង់នេះឡើងវិញ? ទិន្នន័យដែលបានរក្សាទុកនឹងត្រូវលុប។'))return;
-    const id=cur.id;delete DS.forms[id];persist();dirty=false;T.refresh();updateDlUI();
+    const id=cur.id;delete DS.forms[id];persist();touchDrop(id);dirty=false;T.refresh();updateDlUI();
     data=defaultsFor(cur.x,T.store()[id]||{});loadUI();renderPreview();msg('បានកំណត់ឡើងវិញ',true);
   });
 
@@ -1334,7 +1334,7 @@ $('#pdf').onclick=async()=>{let list=filtered();if(!list.length){alert('No match
     Object.keys(o.forms).forEach(id=>{
       const f=o.forms[id];if(!by[id]||!f||typeof f!=='object')return;
       const c=cleanForm(f),ex=DS.forms[id];
-      if(!ex||c.saved>ex.saved){DS.forms[id]=c;n++}
+      if(!ex||c.saved>ex.saved){DS.forms[id]=c;n++;touchDrop(id)}
     });
     if(n){persist();T.refresh();updateDlUI()}
   }
@@ -1455,8 +1455,71 @@ $('#pdf').onclick=async()=>{let list=filtered();if(!list.length){alert('No match
     document.getElementById('tabs').addEventListener('click',()=>setTimeout(updateDlUI,0));
   }
 
+  /* ---------- online sync of leave forms (Supabase RPC cvc_drop_push / cvc_drop_pull) ---------- */
+  const DA=window.rcAuth,DM='rc_dropform_sync',DSYNC=!!(DA&&DA.central);
+  let dm={cursor:'',seq:0,dirty:{}};
+  try{const m=JSON.parse(localStorage.getItem(DM)||'null');if(m&&typeof m==='object'){dm=Object.assign(dm,m);if(!dm.dirty||typeof dm.dirty!=='object')dm.dirty={}}}catch(e){}
+  const saveDm=()=>{try{localStorage.setItem(DM,JSON.stringify(dm))}catch(e){}};
+  let dBusy=false,dAgain=false,dTimer=null;
+  function touchDrop(id){if(!DSYNC)return;dm.seq++;dm.dirty[id]=dm.seq;saveDm();clearTimeout(dTimer);dTimer=setTimeout(syncDrop,1500)}
+  async function pushDrop(){
+    const ids=Object.keys(dm.dirty);
+    for(let i=0;i<ids.length;i+=100){
+      const chunk=ids.slice(i,i+100),sent={};
+      const rows=chunk.map(id=>{sent[id]=dm.dirty[id];const f=DS.forms[id];return{rc_id:id,deleted:!f,data:f||null}});
+      await DA.rpc('cvc_drop_push',{p_rows:rows});
+      chunk.forEach(id=>{if(dm.dirty[id]===sent[id])delete dm.dirty[id]});saveDm();
+    }
+  }
+  const dTrim3=x=>String(x).replace(/(\.\d{3})\d+/,'$1');
+  async function pullDrop(){
+    const first=!dm.cursor;let from='';
+    if(!first){const ms=Date.parse(dTrim3(dm.cursor));if(!isNaN(ms))from=new Date(ms-120000).toISOString()}
+    let offset=0,maxTs=dm.cursor||'',changed=false;const seen=new Set(),by=T.byId();
+    for(;;){
+      const rows=await DA.rpc('cvc_drop_pull',{p_since:from||null,p_offset:offset,p_limit:500});
+      if(!Array.isArray(rows))throw new Error('Unexpected reply');
+      rows.forEach(row=>{
+        const id=row.rc_id;seen.add(id);
+        if(row.updated_at&&String(row.updated_at)>maxTs)maxTs=String(row.updated_at);
+        if(dm.dirty[id])return;                         /* our newer unsent change wins */
+        if(row.deleted){if(DS.forms[id]){delete DS.forms[id];changed=true}return}
+        if(!by[id]||!row.data||typeof row.data!=='object')return;
+        const c=cleanForm(row.data),ex=DS.forms[id];
+        if(ex&&ex.saved>c.saved){dm.seq++;dm.dirty[id]=dm.seq;return}   /* this phone has a newer save: upload it */
+        if(!ex||JSON.stringify(ex)!==JSON.stringify(c)){DS.forms[id]=c;changed=true}
+      });
+      if(rows.length<500)break;offset+=500;
+    }
+    if(first){ /* forms saved on this phone before sync existed: upload what the server does not have */
+      Object.keys(DS.forms).forEach(id=>{if(!seen.has(id)&&!dm.dirty[id]){dm.seq++;dm.dirty[id]=dm.seq}});
+    }
+    dm.cursor=maxTs||'1970-01-01T00:00:00.000Z';saveDm();
+    if(changed)persist();
+    return changed;
+  }
+  async function syncDrop(){
+    if(!DSYNC||!DA.hasSession())return;
+    if(dBusy){dAgain=true;return}
+    dBusy=true;let changed=false,ok=true,had=Object.keys(dm.dirty).length>0;
+    try{ if(!dm.cursor){changed=await pullDrop();await pushDrop()}else{await pushDrop();changed=await pullDrop()} }
+    catch(e){ok=false;try{console.warn('leave-form sync failed:',e&&e.message||e)}catch(_){}}
+    dBusy=false;
+    if(changed){T.refresh();updateDlUI()}
+    const open=q('dropModal')&&q('dropModal').classList.contains('open');
+    if(open&&had&&!Object.keys(dm.dirty).length&&ok)msg('រក្សាទុក និងផ្ញើទៅមូលដ្ឋានទិន្នន័យរួចហើយ ☁✓',true);
+    else if(open&&!ok&&Object.keys(dm.dirty).length)msg('រក្សាទុកក្នុងទូរស័ព្ទហើយ តែមិនទាន់ផ្ញើទៅមូលដ្ឋានទិន្នន័យ ☁✗ (នឹងព្យាយាមម្តងទៀត)',false);
+    if(dAgain){dAgain=false;setTimeout(syncDrop,300)}
+  }
+  if(DSYNC){
+    window.addEventListener('online',syncDrop);window.addEventListener('rc-login',syncDrop);
+    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')syncDrop()});
+    setInterval(()=>{if(document.visibilityState==='visible')syncDrop()},30000);
+    setTimeout(syncDrop,2000);
+  }
+
   buildStatic();
-  window.rcDrop={btn:btn,open:openDrop,exportData:()=>({forms:DS.forms}),merge:mergeData,html:docHtml,download:dlOne};
+  window.rcDrop={btn:btn,open:openDrop,exportData:()=>({forms:DS.forms}),merge:mergeData,html:docHtml,download:dlOne,sync:syncDrop};
   updateDlUI();
   T.fillAll();
 })();
