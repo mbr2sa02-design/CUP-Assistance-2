@@ -161,6 +161,9 @@ input,select,button{font:inherit;border:1px solid #cbc5bb;border-radius:10px;pad
 <div id="mfHzBox" class="mf-map"></div>
 <div class="tk-tools"><button id="mfPrev" class="primary">👁 Preview / មើលជាមុន</button><button id="mfPrint">🖨 Print / PDF</button><button id="mfXls">⬇ Download Excel</button><button id="mfHz" title="Participation/Support/Benefits rows for Horizon">⬇ Horizon CSV</button><button id="mfList" title="Load the school student list (xlsx). Education level and grade are taken from it">📚 Student list (xlsx)</button><button id="mfListClr" title="Forget the loaded student list">✕</button><button id="mfEdu" title="Education rows for Horizon. Only children found in the student list are exported: date = CUP date, level and grade from the list, Formal, attending regularly = Yes, sighted = Yes">⬇ Horizon Education CSV</button><span class="tk-count" id="mfStuN"></span><span class="tk-count" id="mfMsg"></span></div>
 <div id="mfPreview" class="mf-preview" style="display:none"></div>
+<h2>RCM form / ទម្រង់ត្រួតពិនិត្យព័ត៌មានកុមារ</h2>
+<div class="tk-dr"><small>បំពេញទម្រង់ RCM សម្រាប់កុមារម្នាក់ៗ ដោយចុច «📋 ទម្រង់ RCM» នៅលើកាត RC (មានប្រអប់ជ្រើសរើស)។ ឈ្មោះអ្នកប្រមូលទិន្នន័យ តួនាទី និងកាលបរិច្ឆេទ ត្រូវបានទាញយកដោយស្វ័យប្រវត្តិពីការតាមដាន CUP / CUV ប្រសិនបើមិនបានបំពេញដោយដៃ។ ខាងក្រោមនេះសម្រាប់បោះពុម្ពទាំងភូមិ។</small></div>
+<div class="tk-tools"><select id="rcmV"></select><select id="rcmS"><option value="sp">កុមារមានអ្នកទំនុកបំរុង</option><option value="all">កុមារទាំងអស់</option></select><label style="font-size:13px"><input type="checkbox" id="rcmPre" checked> បំពេញព័ត៌មានស្រាប់</label><label style="font-size:13px"><input type="checkbox" id="rcmFull"> ទម្រង់ពេញ (២ ទំព័រ)</label><button id="rcmPrint" class="primary" disabled>🖨 Print / PDF</button><button id="rcmDl" disabled>⬇ Download</button><span class="tk-count" id="rcmCnt"></span></div>
 <h2>Drop reports / របាយការណ៍កុមារចាកចេញ</h2>
 <div class="tk-dr"><small>ទាញយករបាយការណ៍កុមារចាកចេញដែលបានបំពេញ និងរក្សាទុករួច ជាឯកសារតែមួយ (មួយទំព័រ A4 ក្នុងមួយកុមារ)។ បើកឯកសារ រួចចុច «បោះពុម្ព» ដើម្បីរក្សាទុកជា PDF។</small></div>
 <div class="tk-tools"><select id="tkDrVillage"></select><button id="tkDrAll" class="primary" disabled>⬇ Download all drop reports</button><span class="tk-count" id="tkDrMsg"></span></div>
@@ -739,7 +742,7 @@ $('#pdf').onclick=async()=>{let list=filtered();if(!list.length){alert('No match
     else if(s==='pend')h+=`<button class="tk-x" data-k="${k}" title="មិនអាចថតបាន (ជ្រើសរើសមូលហេតុ)">&#10007; មិនអាចថត</button>`;
     return h+'</div>';
   }
-  function fillCard(el){const r=store[el.dataset.id]||{};el.innerHTML=`<div class="trk-h"><span>តាមដាន CUP / CUV</span><span>${statusHtml(r)}</span></div>`+trkRow(r,'p')+trkRow(r,'v')+dropBtn(el.dataset.id,r);el.dataset.f='1'}
+  function fillCard(el){const r=store[el.dataset.id]||{};el.innerHTML=`<div class="trk-h"><span>តាមដាន CUP / CUV</span><span>${statusHtml(r)}</span></div>`+trkRow(r,'p')+trkRow(r,'v')+dropBtn(el.dataset.id,r)+(window.rcRcm?window.rcRcm.btn(el.dataset.id):'');el.dataset.f='1'}
   const fillNew=()=>document.querySelectorAll('#cards .rc-trk:not([data-f])').forEach(fillCard);
   const fillAll=()=>document.querySelectorAll('#cards .rc-trk').forEach(fillCard);
   q('cards').addEventListener('change',e=>{
@@ -847,7 +850,7 @@ $('#pdf').onclick=async()=>{let list=filtered();if(!list.length){alert('No match
     dl('CUP_CUV_could_not_process_'+today()+'.csv',csv(rows),'text/csv;charset=utf-8');msg('List exported.',true);
   });
   q('tkBackup').addEventListener('click',()=>{
-    dl('cup-cuv-backup-'+(who()||'user')+'-'+today()+'.json',JSON.stringify({type:'cvc-tracking',version:2,exported:today(),by:who(),records:store,drop:window.rcDrop?window.rcDrop.exportData():undefined}),'application/json');
+    dl('cup-cuv-backup-'+(who()||'user')+'-'+today()+'.json',JSON.stringify({type:'cvc-tracking',version:2,exported:today(),by:who(),records:store,drop:window.rcDrop?window.rcDrop.exportData():undefined,rcm:window.rcRcm?window.rcRcm.exportData():undefined}),'application/json');
     msg('Backup saved. Send it to your admin, or keep it private.',true);
   });
 
@@ -877,6 +880,7 @@ $('#pdf').onclick=async()=>{let list=filtered();if(!list.length){alert('No match
         if(!rec||typeof rec!=='object'||Array.isArray(rec))throw 0;
         Object.keys(rec).forEach(id=>{if(byId[id]&&rec[id]&&typeof rec[id]==='object')mergeRec(id,rec[id],n)});
         if(d.drop&&window.rcDrop)window.rcDrop.merge(d.drop);
+        if(d.rcm&&window.rcRcm)window.rcRcm.merge(d.rcm);
         okF++;
       }catch(_){bad++}
     }
@@ -1549,6 +1553,7 @@ $('#pdf').onclick=async()=>{let list=filtered();if(!list.length){alert('No match
     if(Object.prototype.hasOwnProperty.call(pmap,k))return pmap[k]?byName(pmap[k]):null;   /* chosen by the user ('' = none) */
     return byName(by)||(ALIAS[by]&&byName(ALIAS[by]))||(ALIAS[k]&&byName(ALIAS[k]))||null;
   }
+  window.rcMonPerson={who:personFor,role:ROLE};
   const ROWS_PER_PAGE=14, GOOD='✓';
   const MK='rc_monform_v1';
   const DEF={a1:'ផ្សព្វផ្សាយពីកិច្ចការពារកុមារ និងសិទ្ធិកុមារ',a2:'ចែកសៀវភៅសរសេរ',a3:'ផ្សព្វផ្សាយពីអនាម័យសុខភាពខ្លួនប្រាណ',com:''};
@@ -1790,88 +1795,273 @@ $('#pdf').onclick=async()=>{let list=filtered();if(!list.length){alert('No match
 </script>
 
 <script>
+/* ===== RCM form (ទម្រង់ត្រួតពិនិត្យព័ត៌មានកុមារ): fillable per child, collector name / role / date pulled from CUP / CUV tracking ===== */
 (function(){
 'use strict';
 const q=id=>document.getElementById(id);
 const E=s=>String(s==null?'':s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const SP='មានអ្នកទំនុកបំរុង';
-/* printed wording (edit here if the official RCM form changes) */
-const L={title:'ទម្រង់ត្រួតពិនិត្យព័ត៌មានកុមារ',name:'ឈ្មោះកុមារ',id:'អត្តលេខ',vil:'ភូមិ',
+const KD='០១២៣៤៥៦៧៨៩',kh=s=>String(s).replace(/\d/g,d=>KD[d]);
+const T=window.rcTrack;
+const ROLE=(window.rcMonPerson&&window.rcMonPerson.role)||'អ្នកស្ម័គ្រចិត្តដើម្បីកុមារ';
+const RK='rc_rcm_v1',FK='rc_rcm_full_v1';
+let RS={forms:{}};try{const m=JSON.parse(localStorage.getItem(RK)||'null');if(m&&m.forms&&typeof m.forms==='object')RS=m}catch(e){}
+let FULL=false;try{FULL=localStorage.getItem(FK)==='1'}catch(e){}
+const setFull=b=>{FULL=!!b;try{localStorage.setItem(FK,FULL?'1':'0')}catch(e){}};
+function persist(){try{localStorage.setItem(RK,JSON.stringify(RS))}catch(e){alert('Could not save on this device (storage blocked or full).')}}
+
+/* ---------- printed wording (same as the official RCM form) ---------- */
+const L={title:'ទម្រង់ត្រួតពិនិត្យព័ត៌មានកុមារ',gen:'ព័ត៌មានទូទៅរបស់កុមារ',name:'ឈ្មោះកុមារ',id:'អត្តលេខ',vil:'ភូមិ',
+ hw:'ការងារផ្ទះរបស់កុមារ',st:'ស្ថានភាពកុមារ និងគ្រួសារ',st2:'(ផ្អែកលើស្ថានភាពឪពុកម្តាយ និងការរស់នៅរបស់កុមារ)',play:'ល្បែងដែលកុមារចូលចិត្ត',
+ cw:'ការងាររបស់កុមារ',cwhen:'ពេល/រដូវកាលកុមារធ្វើការ',cwith:'ធ្វើការជាមួយ',chrs:'ចំនួនម៉ោងក្នុងមួយសប្តាហ៍',
  edu:'ការសិក្សា',q1:'តើកុមារកំពុងសិក្សាដែរឬទេ?',y1:'រៀន',n1:'មិនរៀន*',r1:'*មូលហេតុមិនទៅរៀន',r2:'*ព័ត៌មានបន្ថែមអំពីមូលហេតុមិនបានសិក្សា',
  sys:'ការសិក្សាក្នុងប្រព័ន្ធ',lv:'កម្រិតនៃការសិក្សា',gr:'ថ្នាក់ទី',fav:'មុខវិជ្ជាដែលចូលចិត្ត',q2:'តើកុមារសិក្សាទៀងទាត់ដែរឬទេ?',y2:'ទៀងទាត់',n2:'មិនទៀងទាត់*',r3:'*មូលហេតុរៀនមិនទៀងទាត់',
- work:'ធ្វើការជាមួយ',hl:'សុខភាព',hs:'ស្ថានភាពសុខភាព',hy:'សុខភាពល្អ',hn:'សុខភាពមិនល្អ*',hr:'*បើសុខភាពមិនល្អ (មានជំងឺអ្វី?)',
- fam:'ព័ត៌មានសមាជិកគ្រួសារ (ឪពុក និងម្តាយកុមារ)',liv:'កុមាររស់នៅជាមួយ',
+ nf:'ការសិក្សាក្រៅប្រព័ន្ធ / វគ្គបណ្តុះបណ្តាលវិជ្ជាជីវៈ',skill:'ជំនាញ/វគ្គសិក្សា',op:'មតិយោបល់បន្ថែមអំពីការសិក្សា:',
+ hl:'សុខភាព',hs:'ស្ថានភាពសុខភាព',hy:'សុខភាពល្អ',hn:'សុខភាពមិនល្អ*',hr:'*បើសុខភាពមិនល្អ',hr2:'(មានជំងឺអ្វី?)',
+ hd:'*លម្អិតពីបញ្ហាសុខភាពរបស់កុមារ',hsup:'*ការគាំទ្រលើបញ្ហាសុខភាពរបស់កុមារ',dis:'ពិការភាព',dis2:'(តើកុមារពិការភាពលើផ្នែកណា?)',disn:'*ព័ត៌មានបន្ថែមពី ស្ថានភាពពិការភាពរបស់កុមារ',
+ nu:'ស្ថានភាពអាហារូបត្ថម្ភ',n1q:'តើកុមារបានចូលរួមសកម្មភាពអាហារូបត្ថម្ភដែរឬទេ?',n2q:'តើកុមារមានប័ណ្ណតាមដានការលូតលាស់ដែរឬទេ?',n3q:'*បើមាន (តើស្ថានភាពទំងន់របស់កុមារដូចម្តេចដែរ?)',
+ has:'មាន',hasn:'មិនមាន',hasS:'មាន*',hasnS:'មិនមាន*',up:'ឡើង',dn:'ចុះ',fl:'ថេរ',nun:'*ព័ត៌មានបន្ថែមពីស្ថានភាពអាហារូបត្ថម្ភ',nus:'*ការគាំទ្រលើបញ្ហាអាហារូបត្ថម្ភ',
+ fam:'ព័ត៌មានសមាជិកគ្រួសារ',fam2:'(ឪពុក និងម្តាយកុមារ)',liv:'កុមាររស់នៅជាមួយ',
  th:['នាមត្រកូល','នាមខ្លួន','ភេទ','ទំនាក់ទំនងនឹងកុមារ','ស្ថានភាពអាពាហ៍ពិពាហ៍','មុខរបរ'],more:'សមាជិកគ្រួសារ(ប្រសិនបើកុមារមានសមាជិកគ្រួសារបន្ថែម)',
  col:'ព័ត៌មានប្រមូលទិន្នន័យ',cn:'ឈ្មោះអ្នកប្រមូលទិន្នន័យ',cr:'តួនាទី',cd:'កាលបរិច្ឆេទប្រមូលទិន្នន័យ',d:'ថ្ងៃ',m:'ខែ',y:'ឆ្នាំ',
  note:'កំណត់សំគាល់៖ សូមបញ្ជាក់ពីស្ថានភាពលម្អិត ចំពោះករណីជ្រើសរើស ជម្រើស ដែលមានសញ្ញា(*)'};
+
+/* ---------- drop-down choices (every box also accepts typed text) ---------- */
+const OPT={
+ rn:['ជួយការងារគ្រួសារ','ជំងឺ','ឆ្ងាយពីសាលា','ខ្វះថវិកា','ចំណាកស្រុក','មិនចូលចិត្តរៀន','ពិការភាព','ផ្សេងៗ'],
+ ri:['ជួយការងារគ្រួសារ','ជំងឺ','ឆ្ងាយពីសាលា','ទឹកជំនន់/អាកាសធាតុ','ចំណាកស្រុកតាមរដូវ','មិនចូលចិត្តរៀន','ផ្សេងៗ'],
+ lv:['មត្តេយ្យសិក្សា','បឋមសិក្សា','អនុវិទ្យាល័យ','វិទ្យាល័យ','បច្ចេកទេស/វិជ្ជាជីវៈ','ឧត្តមសិក្សា'],
+ gr:['1','2','3','4','5','6','7','8','9','10','11','12'],
+ fv:['ភាសាខ្មែរ','គណិតវិទ្យា','វិទ្យាសាស្ត្រ','ភាសាអង់គ្លេស','សិក្សាសង្គម','អប់រំកាយ','សិល្បៈ','កុំព្យូទ័រ'],
+ rl:['ឪពុក','ម្តាយ','ឪពុកចុង','ម្តាយចុង','ជីតា','ជីដូន','បង','ប្អូន','មីង/មា','ពូ/ធំ','អ្នកអាណាព្យាបាល'],
+ mr:['រៀបការ','នៅលីវ','លែងលះ','ព្រាត់ប្រាស់','មេម៉ាយ/ពោះម៉ាយ'],
+ jb:['កសិករ','កម្មករ','លក់ដូរ','រត់ម៉ូតូឌុប','បើកបរ','គ្រូបង្រៀន','ធ្វើការនៅបរទេស','មិនមានការងារ'],
+ sx:['ប្រុស','ស្រី'],
+ hw:['ជួយលាងចាន/ចម្អិនអាហារ','ថែរក្សាប្អូន','ឃ្វាលសត្វ','ជួយកសិកម្ម','សម្អាតផ្ទះ'],
+ cw:['គ្មាន','ជួយកសិកម្ម','ឃ្វាលសត្វ','លក់ដូរ','ផ្សេងៗ'],
+ cwith:['ឪពុកម្តាយ','សាច់ញាតិ','ម្នាក់ឯង','អ្នកដទៃ'],
+ gd:['ឪពុកម្តាយ','ឪពុក','ម្តាយ','ជីតាជីដូន','សាច់ញាតិ','អ្នកអាណាព្យាបាល']
+};
+const NR=5;
+const SC=['hw','st','play','cw','cwhen','cwith','chrs','whyNo','whyNo2','level','grade','fav','whyIrr','nfSkill','nfFav','nfNote','disease','hDet','hSup','disab','disabNote','nutNote','nutSup','liv','cn','cr','cd'];
+const RD=['study','reg','health','nutPart','nutCard','wt'];
+const RC=['fam','name','sex','rel','mar','job'];
+const nm=s=>{s=String(s||'').trim();if(!s)return['',''];const i=s.indexOf(' ');return i<0?['',s]:[s.slice(0,i),s.slice(i+1).trim()]};
+const edu=s=>{const m=String(s||'').match(/^(.*?)\s*(\d+)\s*$/);return m?[m[1],m[2]==='0'?'':m[2]]:[s||'','']};
+const byId=id=>DATA.find(r=>r.id===id);
+
+/* ---------- values pulled automatically (child list + CUP / CUV tracking) ---------- */
+function track(x){
+ const r=(T&&T.store&&T.store()[x.id])||{};
+ const by=r.pb||r.vb||'',pe=by&&window.rcMonPerson?window.rcMonPerson.who(by):null;
+ return{by:by,name:pe?pe.n:by,date:r.p||r.v||'',src:r.p?'CUP':(r.v?'CUV':'')};
+}
+function auto(x){
+ const lg=edu(x.education),tr=track(x),a={level:lg[0],grade:lg[1],cn:tr.name,cr:tr.by?ROLE:'',cd:tr.date,rows:[]};
+ const f=nm(x.father),m=nm(x.mother);
+ a.rows[0]=x.father?{fam:f[0],name:f[1],sex:'ប្រុស',rel:'ឪពុក'}:{};
+ a.rows[1]=x.mother?{fam:m[0],name:m[1],sex:'ស្រី',rel:'ម្តាយ'}:{};
+ return a;
+}
+function resolve(x,d,pre){
+ const v={rows:[]};
+ if(!pre){SC.concat(RD).forEach(k=>v[k]='');for(let i=0;i<NR;i++)v.rows.push({});return v}
+ const a=auto(x);d=d||{};
+ SC.forEach(k=>v[k]=d[k]||a[k]||'');
+ RD.forEach(k=>v[k]=d[k]||'');
+ for(let i=0;i<NR;i++){const o={},dr=(d.rows&&d.rows[i])||{},ar=a.rows[i]||{};RC.forEach(k=>o[k]=dr[k]||ar[k]||'');v.rows.push(o)}
+ return v;
+}
+const dparts=iso=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(iso||'');return m?[kh(m[3]),kh(m[2]),kh(m[1])]:['','','']};
+
+/* ---------- printed page ---------- */
 const CSS='@page{size:A4 portrait;margin:10mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}html,body{margin:0;background:#fff;color:#000}'
-+'body{font-family:"Khmer OS Battambang","Noto Sans Khmer","Khmer UI","Leelawadee UI","Kantumruy Pro",Arial,sans-serif;font-size:10.5pt;line-height:1.5}'
++'body{font-family:"Khmer OS Battambang","Noto Sans Khmer","Khmer UI","Leelawadee UI","Kantumruy Pro",Arial,sans-serif;font-size:10.5pt;line-height:1.45}'
 +'.pg{width:190mm;height:274mm;margin:0 auto;display:flex;flex-direction:column;overflow:hidden;break-after:page;page-break-after:always}.pg:last-of-type{break-after:auto;page-break-after:auto}'
 +'@media screen{body{background:#d9dcd9}.pg{background:#fff;width:210mm;height:297mm;padding:10mm;margin:14px auto;box-shadow:0 2px 12px rgba(0,0,0,.28)}}'
 +'@media print{.bar{display:none!important}}'
 +'.bar{position:sticky;top:0;z-index:5;display:flex;gap:12px;align-items:center;justify-content:space-between;padding:8px 14px;background:#245d3b;color:#fff;font:600 13px Arial,"Noto Sans Khmer",sans-serif}.bar button{font:inherit;padding:7px 14px;border:0;border-radius:8px;background:#fff;color:#245d3b;cursor:pointer}'
 +'.hd{display:flex;align-items:center;margin-bottom:1.5mm}.hd h1{flex:1;text-align:center;font-size:14pt;margin:0;line-height:1.3}.lg{width:40mm}.lg img{display:block;height:7mm;margin-left:auto}'
-+'.sb{background:#dedac3;border-bottom:.4mm solid #000;font-weight:700;padding:.8mm 2mm;margin-top:2.6mm}'
-+'.row{display:flex;gap:5mm;align-items:flex-end}.f{display:flex;align-items:flex-end;gap:1.5mm;margin:1.6mm 0;min-width:0;flex:1}.l{background:#dedac3;padding:0 1.5mm;white-space:nowrap}'
-+'.v{flex:1;min-width:8mm;border-bottom:.3mm solid #000;min-height:7mm;padding:0 1mm;overflow-wrap:anywhere}'
-+'.ck{display:inline-flex;align-items:center;gap:1.5mm;margin-left:4mm;white-space:nowrap}.bx{display:inline-block;width:5.5mm;height:5.5mm;border:.5mm solid #000}'
-+'.tb{width:100%;border-collapse:collapse;table-layout:fixed;margin-top:2mm}.tb td,.tb th{border:.3mm solid #000;height:9.5mm;padding:0 1.5mm;text-align:left;vertical-align:middle;overflow:hidden}.tb th{text-align:center;font-weight:700}.tb td.g{background:#d9d9d9}.tb td.m{height:8mm}.tb td.m span{background:#dedac3;padding:0 1mm}'
-+'.nt{margin-top:auto;border-top:.3mm solid #000;font-size:9pt;padding-top:1mm}';
-const nm=s=>{s=String(s||'').trim();if(!s)return['',''];const i=s.indexOf(' ');return i<0?['',s]:[s.slice(0,i),s.slice(i+1).trim()]};
-const edu=s=>{const m=String(s||'').match(/^(.*?)\s*(\d+)\s*$/);return m?[m[1],m[2]==='0'?'':m[2]]:[s||'','']};
-function page(x,pre){
- const f=(l,v,st)=>`<div class="f"${st?` style="${st}"`:''}><span class="l">${E(l)}</span><span class="v">${E(v)}</span></div>`;
- const bx=t=>`<span class="ck"><i class="bx"></i>${E(t)}</span>`;
- const lg=edu(x.education),lv=pre?lg[0]:'',gr=pre?lg[1]:'';
- const ro=(n,sx,rel)=>{const a=pre?nm(n):['',''];return `<tr><td>${E(a[0])}</td><td>${E(a[1])}</td><td>${pre&&n?sx:''}</td><td>${pre&&n?rel:''}</td><td></td><td></td></tr>`};
- const blank='<tr><td></td><td></td><td></td><td></td><td class="g"></td><td class="g"></td></tr>';
- return '<section class="pg">'
- +`<div class="hd"><div class="lg"></div><h1>${E(L.title)}</h1><div class="lg">${window.WVL||''}</div></div>`
- +`<div class="row">${f(L.name,x.name,'flex:1.6')}${f(L.id,x.id,'flex:1.3')}${f(L.vil,x.village,'flex:1')}</div>`
- +`<div class="sb">${E(L.edu)}</div>`
- +`<div class="f"><span class="l">${E(L.q1)}</span>${bx(L.y1)}${bx(L.n1)}<span class="l" style="margin-left:4mm">${E(L.r1)}</span><span class="v"></span></div>`
- +f(L.r2,'')+'<div class="f"><span class="v"></span></div>'
- +`<div class="sb">${E(L.sys)}</div>`
- +`<div class="row">${f(L.lv,lv,'flex:1.5')}${f(L.gr,gr,'flex:.8')}${f(L.fav,'','flex:1.5')}</div>`
- +`<div class="f"><span class="l">${E(L.q2)}</span>${bx(L.y2)}${bx(L.n2)}</div>`+f(L.r3,'')
- +f(L.work,'','margin-top:3mm')
- +`<div class="sb">${E(L.hl)}</div>`
- +`<div class="f"><span class="l">${E(L.hs)}</span>${bx(L.hy)}${bx(L.hn)}</div>`+f(L.hr,'')
- +`<div class="sb">${E(L.fam)}</div>`+f(L.liv,'')
- +`<table class="tb"><colgroup><col style="width:16%"><col style="width:21%"><col style="width:8%"><col style="width:20%"><col style="width:20%"><col style="width:15%"></colgroup><tr>${L.th.map(h=>`<th>${E(h)}</th>`).join('')}</tr>`
- +ro(x.father,'ប្រុស','ឪពុក')+ro(x.mother,'ស្រី','ម្តាយ')
- +`<tr><td class="m" colspan="6"><span>${E(L.more)}</span></td></tr>`+blank+blank+blank+'</table>'
- +`<div class="sb">${E(L.col)}</div>`
- +`<div class="row">${f(L.cn,'','flex:1.4')}${f(L.cr,'','flex:1')}</div>`
- +`<div class="f"><span class="l">${E(L.cd)}</span><span class="l" style="background:none">${E(L.d)}</span><span class="v"></span><span class="l" style="background:none">${E(L.m)}</span><span class="v"></span><span class="l" style="background:none">${E(L.y)}</span><span class="v"></span></div>`
- +`<div class="nt">${E(L.note)}</div></section>`;
++'.sb{background:#dedac3;border-bottom:.4mm solid #000;font-weight:700;padding:.8mm 2mm;margin-top:2.4mm}'
++'.row{display:flex;gap:5mm;align-items:flex-end}.f{display:flex;align-items:flex-end;gap:1.5mm;margin:1.3mm 0;min-width:0;flex:1}.l{background:#dedac3;padding:0 1.5mm;white-space:nowrap}.l.w{white-space:normal}.l small{font-size:6.5pt;text-decoration:underline;font-weight:400}'
++'.v{flex:1;min-width:8mm;border-bottom:.3mm solid #000;min-height:6.5mm;padding:0 1mm;overflow-wrap:anywhere}'
++'.ck{display:inline-flex;align-items:center;gap:1.5mm;margin-left:4mm;white-space:nowrap}.bx{display:inline-flex;align-items:center;justify-content:center;width:5.5mm;height:5.5mm;border:.5mm solid #000;font-style:normal;font-weight:700;font-size:11pt;line-height:1}.bx.on:after{content:"\\2713"}'
++'.tb{width:100%;border-collapse:collapse;table-layout:fixed;margin-top:2mm}.tb td,.tb th{border:.3mm solid #000;height:8.5mm;padding:0 1.5mm;text-align:left;vertical-align:middle;overflow:hidden;font-size:10pt}.tb th{text-align:center;font-weight:700}.tb td.g{background:#d9d9d9}.tb td.m{height:7.5mm}.tb td.m span{background:#dedac3;padding:0 1mm}'
++'.nt{margin-top:auto;border-top:.3mm solid #000;font-size:9pt;padding-top:1mm;display:flex;justify-content:space-between;gap:8mm}';
+function pageHtml(x,v,full){
+ const f=(l,val,st,l2)=>`<div class="f"${st?` style="${st}"`:''}><span class="l${l2?' w':''}">${E(l)}${l2?' <small>'+E(l2)+'</small>':''}</span><span class="v">${E(val)}</span></div>`;
+ const bx=(t,on)=>`<span class="ck"><i class="bx${on?' on':''}"></i>${E(t)}</span>`;
+ const sb=t=>`<div class="sb">${E(t)}</div>`;
+ const blank='<div class="f"><span class="v"></span></div>';
+ const hd=`<div class="hd"><div class="lg"></div><h1>${E(L.title)}</h1><div class="lg">${window.WVL||''}</div></div>`;
+ const nt=n=>`<div class="nt"><span>${E(L.note)}</span>${full?`<span>ទំព័រទី ${kh(n)} នៃ ២</span>`:''}</div>`;
+ const gen=sb(L.gen)+`<div class="row">${f(L.name,x.name,'flex:1.6')}${f(L.id,x.id,'flex:1.3')}${f(L.vil,x.village,'flex:1')}</div>`;
+ const A=sb(L.work||'')&&(`<div class="row">${f(L.hw,v.hw,'flex:1')}${f(L.st,v.st,'flex:1.5',L.st2)}</div>`+f(L.play,v.play)
+  +`<div class="row">${f(L.cw,v.cw,'flex:1')}${f(L.cwhen,v.cwhen,'flex:1')}</div><div class="row">${f(L.cwith,v.cwith,'flex:1')}${f(L.chrs,v.chrs,'flex:1')}</div>`);
+ const ed=sb(L.edu)+`<div class="f"><span class="l">${E(L.q1)}</span>${bx(L.y1,v.study==='y')}${bx(L.n1,v.study==='n')}<span class="l" style="margin-left:4mm">${E(L.r1)}</span><span class="v">${E(v.whyNo)}</span></div>`
+  +f(L.r2,v.whyNo2)+blank;
+ const sy=sb(L.sys)+`<div class="row">${f(L.lv,v.level,'flex:1.5')}${f(L.gr,v.grade,'flex:.8')}${f(L.fav,v.fav,'flex:1.5')}</div>`
+  +`<div class="f"><span class="l">${E(L.q2)}</span>${bx(L.y2,v.reg==='y')}${bx(L.n2,v.reg==='n')}</div>`+f(L.r3,v.whyIrr);
+ const B=sb(L.nf)+`<div class="row">${f(L.skill,v.nfSkill,'flex:1.6')}${f(L.fav,v.nfFav,'flex:1.2')}</div>`+f(L.op,v.nfNote);
+ const hl=sb(L.hl)+`<div class="f"><span class="l">${E(L.hs)}</span>${bx(L.hy,v.health==='y')}${bx(L.hn,v.health==='n')}</div>`+f(L.hr,v.disease,'',L.hr2);
+ const C=f(L.hd,v.hDet)+blank+f(L.hsup,v.hSup)+f(L.dis,v.disab,'',L.dis2)+f(L.disn,v.disabNote);
+ const D=sb(L.nu)+`<div class="f"><span class="l">${E(L.n1q)}</span>${bx(L.has,v.nutPart==='y')}${bx(L.hasnS,v.nutPart==='n')}</div>`
+  +`<div class="f"><span class="l">${E(L.n2q)}</span>${bx(L.hasS,v.nutCard==='y')}${bx(L.hasn,v.nutCard==='n')}</div>`
+  +`<div class="f"><span class="l">${E(L.n3q)}</span>${bx(L.up,v.wt==='up')}${bx(L.dn,v.wt==='down')}${bx(L.fl,v.wt==='same')}</div>`+f(L.nun,v.nutNote)+f(L.nus,v.nutSup);
+ const tr=(i,g)=>{const r=v.rows[i]||{};return `<tr><td>${E(r.fam)}</td><td>${E(r.name)}</td><td>${E(r.sex)}</td><td>${E(r.rel)}</td>${g?'<td class="g"></td><td class="g"></td>':`<td>${E(r.mar)}</td><td>${E(r.job)}</td>`}</tr>`};
+ const fa=sb(L.fam)+f(L.liv,v.liv)
+  +`<table class="tb"><colgroup><col style="width:16%"><col style="width:21%"><col style="width:8%"><col style="width:20%"><col style="width:20%"><col style="width:15%"></colgroup><tr>${L.th.map(h=>`<th>${E(h)}</th>`).join('')}</tr>`
+  +tr(0)+tr(1)+`<tr><td class="m" colspan="6"><span>${E(L.more)}</span></td></tr>`+tr(2,1)+tr(3,1)+tr(4,1)+'</table>';
+ const dp=dparts(v.cd);
+ const co=sb(L.col)+`<div class="row">${f(L.cn,v.cn,'flex:1.4')}${f(L.cr,v.cr,'flex:1')}</div>`
+  +`<div class="f"><span class="l">${E(L.cd)}</span><span class="l" style="background:none">${E(L.d)}</span><span class="v">${E(dp[0])}</span><span class="l" style="background:none">${E(L.m)}</span><span class="v">${E(dp[1])}</span><span class="l" style="background:none">${E(L.y)}</span><span class="v">${E(dp[2])}</span></div>`;
+ const P=(n,body)=>`<section class="pg">${hd}${body}${nt(n)}</section>`;
+ if(!full)return P(1,gen+ed+sy+hl+fa+co);
+ return P(1,gen+A+ed+sy+B+hl)+P(2,C+D+fa+co);
 }
-function doc(list,pre){
+function docHtml(list,full,bar){
  const n=list.length;
  return '<!doctype html><html lang="km"><head><meta charset="utf-8"><title>RCM_Form_'+n+'</title><style>'+CSS+'</style></head><body>'
- +`<div class="bar"><span>📋 ${n} ទម្រង់ RCM · A4</span><button type="button" onclick="window.print()">🖨 បោះពុម្ព / Print · Save as PDF</button></div>`
- +list.map(x=>page(x,pre)).join('')+'</body></html>';
+ +(bar?`<div class="bar"><span>📋 ${n} ទម្រង់ RCM · A4</span><button type="button" onclick="window.print()">🖨 បោះពុម្ព / Print · Save as PDF</button></div>`:'')
+ +list.map(o=>pageHtml(o.x,o.v,full)).join('')+'</body></html>';
 }
-const pre=()=>q('rcmPre').checked;
-function pick(){const v=q('rcmV').value,s=q('rcmS').value;if(!v)return[];
- return DATA.filter(x=>x.village===v&&(s==='all'||(s==='sp')===(x.status===SP))).sort((a,b)=>a.id.localeCompare(b.id));}
-function msg(t){q('rcmCnt').textContent=t}
-function count(){const n=pick().length;q('rcmPrint').disabled=q('rcmDl').disabled=!n;msg(n?`${n} កុមារ = ${n} សន្លឹក A4`:'សូមជ្រើសរើសភូមិ')}
-function open(list){
- const u=URL.createObjectURL(new Blob([doc(list,pre())],{type:'text/html;charset=utf-8'}));
- if(!window.open(u,'_blank'))msg('សូមអនុញ្ញាត pop-up សម្រាប់ទំព័រនេះ ឬប្រើប៊ូតុងទាញយក');
+function openDoc(list,full){
+ const u=URL.createObjectURL(new Blob([docHtml(list,full,true)],{type:'text/html;charset=utf-8'}));
+ if(!window.open(u,'_blank'))alert('សូមអនុញ្ញាត pop-up សម្រាប់ទំព័រនេះ ឬប្រើប៊ូតុងទាញយក');
  setTimeout(()=>URL.revokeObjectURL(u),120000);
 }
+function dlDoc(list,full,name){
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([docHtml(list,full,true)],{type:'text/html;charset=utf-8'}));
+ a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+}
+
+/* ---------- fill-in window (same style as the drop form) ---------- */
+const dl=(id,a)=>`<datalist id="rl_${id}">${a.map(o=>`<option value="${E(o)}">`).join('')}</datalist>`;
+const fi=(k,l,o)=>{o=o||{};const at=o.r?`data-r="${o.r}"`:`data-k="${k}"`;
+ let c;
+ if(o.sel)c=`<select ${at}><option value=""></option>${o.sel.map(p=>`<option value="${p[0]}">${E(p[1])}</option>`).join('')}</select>`;
+ else if(o.area)c=`<textarea ${at} rows="2"></textarea>`;
+ else c=`<input ${at} ${o.date?'type="date"':'type="text"'} ${o.list?`list="rl_${o.list}"`:''} autocomplete="off">`;
+ return `<div class="dr-f${o.full?' full':''}"><label>${E(l)}</label>${c}</div>`};
+const YN=(a,b)=>[['y',a],['n',b]];
+function formHtml(){
+ const sec=(t,x)=>`<div class="dr-sec${x?' rcm-x':''}">${E(t)}</div>`;
+ let h='';
+ h+=sec(L.hw+' · '+L.st+' · '+L.cw,1)+`<div class="dr-g rcm-x">`+fi('hw',L.hw,{list:'hw'})+fi('st',L.st,{list:'gd'})+fi('play',L.play,{full:1})+fi('cw',L.cw,{list:'cw'})+fi('cwhen',L.cwhen)+fi('cwith',L.cwith,{list:'cwith'})+fi('chrs',L.chrs)+'</div>';
+ h+=sec(L.edu)+'<div class="dr-g">'+fi('study',L.q1,{sel:YN(L.y1,L.n1)})+fi('whyNo',L.r1,{list:'rn'})+fi('whyNo2',L.r2,{full:1})+'</div>';
+ h+=sec(L.sys)+'<div class="dr-g c3">'+fi('level',L.lv,{list:'lv'})+fi('grade',L.gr,{list:'gr'})+fi('fav',L.fav,{list:'fv'})+'</div><div class="dr-g">'+fi('reg',L.q2,{sel:YN(L.y2,L.n2)})+fi('whyIrr',L.r3,{list:'ri'})+'</div>';
+ h+=sec(L.nf,1)+'<div class="dr-g rcm-x">'+fi('nfSkill',L.skill)+fi('nfFav',L.fav,{list:'fv'})+fi('nfNote',L.op,{full:1})+'</div>';
+ h+=sec(L.hl)+'<div class="dr-g">'+fi('health',L.hs,{sel:YN(L.hy,L.hn)})+fi('disease',L.hr+' '+L.hr2)+'</div>'
+  +'<div class="dr-g rcm-x">'+fi('hDet',L.hd,{full:1})+fi('hSup',L.hsup,{full:1})+fi('disab',L.dis+' '+L.dis2)+fi('disabNote',L.disn)+'</div>';
+ h+=sec(L.nu,1)+'<div class="dr-g rcm-x">'+fi('nutPart',L.n1q,{sel:YN(L.has,L.hasnS)})+fi('nutCard',L.n2q,{sel:YN(L.hasS,L.hasn)})+fi('wt',L.n3q,{sel:[['up',L.up],['down',L.dn],['same',L.fl]]})+fi('nutNote',L.nun,{full:1})+fi('nutSup',L.nus,{full:1})+'</div>';
+ h+=sec(L.fam+' '+L.fam2)+'<div class="dr-g">'+fi('liv',L.liv,{list:'gd',full:1})+'</div>';
+ for(let i=0;i<NR;i++){
+  h+=`<div class="dr-sec rcm-sub">${i<2?(i?'ម្តាយ':'ឪពុក'):'សមាជិកបន្ថែម '+(i-1)}</div><div class="dr-g c3">`
+   +fi('',L.th[0],{r:i+'.fam'})+fi('',L.th[1],{r:i+'.name'})+fi('',L.th[2],{r:i+'.sex',list:'sx'})
+   +fi('',L.th[3],{r:i+'.rel',list:'rl'})+(i<2?fi('',L.th[4],{r:i+'.mar',list:'mr'})+fi('',L.th[5],{r:i+'.job',list:'jb'}):'')+'</div>';
+ }
+ h+=sec(L.col)+'<div class="dr-g">'+fi('cn',L.cn)+fi('cr',L.cr)+fi('cd',L.cd,{date:1})+'</div><div class="dr-hint" id="rcmSrc"></div><button type="button" class="dr-btn" id="rcmReset">↺ ប្រើព័ត៌មានពី CUP / CUV</button>';
+ return h+Object.keys(OPT).map(k=>dl(k,OPT[k])).join('');
+}
+let cur=null,dirty=false,pvT=0,box=null;
+function build(){
+ if(q('rcmModal'))return;
+ const st=document.createElement('style');
+ st.textContent='#rcmModal .dr-form.nofull .rcm-x{display:none}#rcmModal .rcm-sub{font-weight:700;color:#48534c;margin:12px 0 0;border-top:0;padding-top:0;font-size:13px}#rcmFrame{display:block;width:794px;border:0;background:#fff;transform-origin:0 0;height:1123px}#rcmWrap{position:relative;overflow:hidden;background:#fff;border:1px solid #cfd6d1}'
+ +'@media(max-width:860px){#rcmModal .dr-body{grid-template-columns:1fr}#rcmModal .dr-prev{display:none}}';
+ document.head.appendChild(st);
+ const m=document.createElement('div');m.id='rcmModal';m.className='dr-modal';m.setAttribute('aria-hidden','true');
+ m.innerHTML='<div class="dr-box"><div class="dr-top"><h3>📋 ទម្រង់ត្រួតពិនិត្យព័ត៌មានកុមារ / RCM form<small id="rcmWho"></small></h3><label style="font-size:13px;white-space:nowrap"><input type="checkbox" id="rcmFullChk"> ទម្រង់ពេញ (២ ទំព័រ)</label><button type="button" id="rcmClose" class="dr-x">✕</button></div>'
+ +'<div class="dr-body"><div class="dr-form" id="rcmForm"></div><div class="dr-prev"><div class="dr-pvh"><b>👁 Preview</b></div><div id="rcmWrap"><iframe id="rcmFrame" title="RCM preview"></iframe></div></div></div>'
+ +'<div class="dr-foot"><button type="button" class="primary" id="rcmSave">💾 រក្សាទុក</button><button type="button" id="rcmPrintOne">🖨 Print / PDF</button><button type="button" id="rcmDlOne">⬇ ទាញយក</button><button type="button" id="rcmClear" style="color:#b00020">↺ សម្អាតទម្រង់នេះ</button><span class="dr-hint" id="rcmMsg"></span></div></div>';
+ document.body.appendChild(m);
+ box=q('rcmForm');box.innerHTML=formHtml();
+ box.addEventListener('input',()=>{dirty=true;schedule()});box.addEventListener('change',()=>{dirty=true;schedule()});
+ q('rcmFullChk').addEventListener('change',e=>{setFull(e.target.checked);box.classList.toggle('nofull',!FULL);schedule(true);syncBulk()});
+ q('rcmClose').addEventListener('click',close);
+ q('rcmSave').addEventListener('click',()=>{if(save())flash('✓ បានរក្សាទុក')});
+ q('rcmPrintOne').addEventListener('click',()=>{if(!cur)return;save();openDoc([entry()],FULL)});
+ q('rcmDlOne').addEventListener('click',()=>{if(!cur)return;save();dlDoc([entry()],FULL,'RCM_Form_'+cur.id+'.html')});
+ q('rcmClear').addEventListener('click',()=>{if(!cur||!confirm('សម្អាតទិន្នន័យដែលបានបំពេញដោយដៃសម្រាប់កុមារនេះ? (ព័ត៌មានស្វ័យប្រវត្តិពី CUP/CUV នៅដដែល)'))return;delete RS.forms[cur.id];persist();fillForm();dirty=false;refreshCards();flash('✓ បានសម្អាត')});
+ q('rcmReset').addEventListener('click',()=>{if(!cur)return;const a=auto(cur);set('cn',a.cn);set('cr',a.cr);set('cd',a.cd);dirty=true;schedule()});
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&m.classList.contains('open'))close()});
+ window.addEventListener('resize',sizeFrame);
+}
+const el=k=>box.querySelector('[data-k="'+k+'"]'),set=(k,v)=>{const e=el(k);if(e)e.value=v||''};
+function flash(t){const s=q('rcmMsg');s.textContent=t;setTimeout(()=>{if(s.textContent===t)s.textContent=''},2500)}
+function fillForm(){
+ const d=RS.forms[cur.id]||{},a=auto(cur);
+ box.querySelectorAll('[data-k]').forEach(e=>{const k=e.dataset.k;e.value=d[k]||a[k]||''});
+ box.querySelectorAll('[data-r]').forEach(e=>{const p=e.dataset.r.split('.'),i=+p[0],k=p[1];e.value=(d.rows&&d.rows[i]&&d.rows[i][k])||(a.rows[i]&&a.rows[i][k])||''});
+ const tr=track(cur);
+ q('rcmSrc').textContent=tr.by?`ពី ${tr.src}: ${tr.name}${tr.by!==tr.name?' ('+tr.by+')':''} · ${tr.date}`:'មិនទាន់មានការតាមដាន CUP / CUV ទេ — សូមបំពេញដោយដៃ';
+}
+function readForm(){
+ const a=auto(cur),d={},rows=[];
+ box.querySelectorAll('[data-k]').forEach(e=>{const k=e.dataset.k,v=e.value.trim();if(v&&v!==(a[k]||''))d[k]=v});
+ for(let i=0;i<NR;i++)rows.push({});
+ let any=false;
+ box.querySelectorAll('[data-r]').forEach(e=>{const p=e.dataset.r.split('.'),i=+p[0],k=p[1],v=e.value.trim();if(v&&v!==((a.rows[i]||{})[k]||'')){rows[i][k]=v;any=true}});
+ if(any)d.rows=rows;
+ return d;
+}
+function entry(){return{x:cur,v:resolve(cur,readForm(),true)}}
+function save(){
+ if(!cur)return false;
+ const d=readForm();
+ if(!Object.keys(d).length)delete RS.forms[cur.id];else{d.saved=Date.now();RS.forms[cur.id]=d}
+ persist();dirty=false;refreshCards();return true;
+}
+function refreshCards(){try{T&&T.fillAll&&T.fillAll()}catch(e){}}
+function schedule(now){clearTimeout(pvT);pvT=setTimeout(preview,now?0:350)}
+function preview(){
+ if(!cur||!q('rcmModal').classList.contains('open'))return;
+ const f=q('rcmFrame');
+ f.onload=()=>{try{const h=f.contentDocument.documentElement.scrollHeight;f.style.height=h+'px';sizeFrame()}catch(e){}};
+ f.srcdoc=docHtml([entry()],FULL,false);
+}
+function sizeFrame(){
+ const w=q('rcmWrap'),f=q('rcmFrame');if(!w||!f||!w.parentNode.clientWidth)return;
+ const s=Math.min(1,w.clientWidth/794);f.style.transform='scale('+s+')';
+ w.style.height=(parseFloat(f.style.height||1123)*s)+'px';
+}
+function openRcm(id){
+ const x=byId(id);if(!x)return;build();cur=x;
+ q('rcmWho').textContent=x.id+' · '+x.name+' · '+(x.village||'');
+ q('rcmFullChk').checked=FULL;box.classList.toggle('nofull',!FULL);
+ fillForm();dirty=false;
+ const m=q('rcmModal');m.classList.add('open');m.setAttribute('aria-hidden','false');box.scrollTop=0;
+ schedule(true);
+}
+function close(){
+ if(dirty&&confirm('រក្សាទុកការផ្លាស់ប្តូរមុនបិទ?'))save();
+ clearTimeout(pvT);const m=q('rcmModal');m.classList.remove('open');m.setAttribute('aria-hidden','true');cur=null;
+}
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-rcm]');if(!b)return;e.preventDefault();openRcm(b.dataset.rcm)});
+
+/* ---------- whole-village print / download ---------- */
+const pre=()=>q('rcmPre').checked;
+function pick(){const v=q('rcmV').value,s=q('rcmS').value;if(!v)return[];
+ return DATA.filter(x=>x.village===v&&(s==='all'||x.status===SP)).sort((a,b)=>a.id.localeCompare(b.id));}
+const list=()=>pick().map(x=>({x:x,v:resolve(x,RS.forms[x.id],pre())}));
+function bmsg(t){q('rcmCnt').textContent=t}
+function count(){const n=pick().length;q('rcmPrint').disabled=q('rcmDl').disabled=!n;bmsg(n?`${n} កុមារ = ${n*(FULL?2:1)} សន្លឹក A4`:'សូមជ្រើសរើសភូមិ')}
+function syncBulk(){const c=q('rcmFull');if(c)c.checked=FULL;count()}
 const vs=[...new Set(DATA.map(x=>x.village).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'km'));
 q('rcmV').innerHTML='<option value="">ជ្រើសរើសភូមិ / Select village</option>'+vs.map(v=>`<option value="${E(v)}">${E(v)} (${DATA.filter(x=>x.village===v).length})</option>`).join('');
 ['rcmV','rcmS'].forEach(i=>q(i).addEventListener('change',count));
-q('rcmPrint').addEventListener('click',()=>{const l=pick();if(l.length)open(l)});
-q('rcmDl').addEventListener('click',()=>{const l=pick();if(!l.length)return;
- const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([doc(l,pre())],{type:'text/html;charset=utf-8'}));
- a.download='RCM_Form_'+q('rcmV').value.replace(/\s+/g,'_')+'.html';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)});
-document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-rcm]');if(!b)return;e.preventDefault();
- const x=DATA.find(r=>r.id===b.dataset.rcm);if(x)open([x])});
-count();
+q('rcmFull').addEventListener('change',e=>{setFull(e.target.checked);count()});
+q('rcmPrint').addEventListener('click',()=>{const l=list();if(l.length)openDoc(l,FULL)});
+q('rcmDl').addEventListener('click',()=>{const l=list();if(l.length)dlDoc(l,FULL,'RCM_Form_'+q('rcmV').value.replace(/\s+/g,'_')+'.html')});
+
+/* ---------- card button, backup / merge ---------- */
+function btn(id){const f=RS.forms[id];return `<button type="button" class="dr-btn${f?' done':''}" data-rcm="${E(id)}" title="បំពេញ / បោះពុម្ពទម្រង់ RCM">📋 ទម្រង់ RCM${f?' ✓':''}</button>`}
+function merge(d){let n=0;const fm=d&&d.forms;if(!fm||typeof fm!=='object')return 0;
+ Object.keys(fm).forEach(id=>{const c=fm[id];if(!c||typeof c!=='object'||!byId(id))return;const ex=RS.forms[id];if(!ex||(c.saved||0)>(ex.saved||0)){RS.forms[id]=c;n++}});
+ if(n)persist();return n}
+window.rcRcm={btn:btn,open:openRcm,exportData:()=>({forms:RS.forms}),merge:merge};
+syncBulk();
+refreshCards();
 })();
 </script>
 </body></html>
