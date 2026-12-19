@@ -1967,18 +1967,19 @@ let cur=null,dirty=false,pvT=0,box=null;
 function build(){
  if(q('rcmModal'))return;
  const st=document.createElement('style');
- st.textContent='#rcmModal .dr-form.nofull .rcm-x{display:none}#rcmModal .rcm-sub{font-weight:700;color:#48534c;margin:12px 0 0;border-top:0;padding-top:0;font-size:13px}#rcmFrame{display:block;width:794px;border:0;background:#fff;transform-origin:0 0;height:1123px}#rcmWrap{position:relative;overflow:hidden;background:#fff;border:1px solid #cfd6d1}'
+ st.textContent='.rc-trk.rcm-back-hl{outline:3px solid #2f6b45;outline-offset:-3px;background:#dff0e4!important;transition:background .4s}#rcmModal .rcm-back{white-space:nowrap;font-weight:700;color:#245d3b;border-color:#2f6b45}#rcmModal .dr-form.nofull .rcm-x{display:none}#rcmModal .rcm-sub{font-weight:700;color:#48534c;margin:12px 0 0;border-top:0;padding-top:0;font-size:13px}#rcmFrame{display:block;width:794px;border:0;background:#fff;transform-origin:0 0;height:1123px}#rcmWrap{position:relative;overflow:hidden;background:#fff;border:1px solid #cfd6d1}'
  +'@media(max-width:860px){#rcmModal .dr-body{grid-template-columns:1fr}#rcmModal .dr-prev{display:none}}';
  document.head.appendChild(st);
  const m=document.createElement('div');m.id='rcmModal';m.className='dr-modal';m.setAttribute('aria-hidden','true');
- m.innerHTML='<div class="dr-box"><div class="dr-top"><h3>📋 ទម្រង់ត្រួតពិនិត្យព័ត៌មានកុមារ / RCM form<small id="rcmWho"></small></h3><label style="font-size:13px;white-space:nowrap"><input type="checkbox" id="rcmFullChk"> ទម្រង់ពេញ (២ ទំព័រ)</label><button type="button" id="rcmClose" class="dr-x">✕</button></div>'
+ m.innerHTML='<div class="dr-box"><div class="dr-top"><button type="button" id="rcmBack" class="dr-x rcm-back" title="ត្រឡប់ទៅ CUP / CUV របស់កុមារនេះ">← CUP</button><h3>📋 ទម្រង់ត្រួតពិនិត្យព័ត៌មានកុមារ / RCM form<small id="rcmWho"></small></h3><label style="font-size:13px;white-space:nowrap"><input type="checkbox" id="rcmFullChk"> ទម្រង់ពេញ (២ ទំព័រ)</label><button type="button" id="rcmClose" class="dr-x">✕</button></div>'
  +'<div class="dr-body"><div class="dr-form" id="rcmForm"></div><div class="dr-prev"><div class="dr-pvh"><b>👁 Preview</b></div><div id="rcmWrap"><iframe id="rcmFrame" title="RCM preview"></iframe></div></div></div>'
- +'<div class="dr-foot"><button type="button" class="primary" id="rcmSave">💾 រក្សាទុក</button><button type="button" id="rcmPrintOne">🖨 Print / PDF</button><button type="button" id="rcmDlOne">⬇ ទាញយក</button><button type="button" id="rcmClear" style="color:#b00020">↺ សម្អាតទម្រង់នេះ</button><span class="dr-hint" id="rcmMsg"></span></div></div>';
+ +'<div class="dr-foot"><button type="button" class="primary" id="rcmSave">💾 រក្សាទុក</button><button type="button" id="rcmPrintOne">🖨 Print / PDF</button><button type="button" id="rcmDlOne">⬇ ទាញយក</button><button type="button" id="rcmBack2" class="rcm-back">← ត្រឡប់ទៅ CUP</button><button type="button" id="rcmClear" style="color:#b00020">↺ សម្អាតទម្រង់នេះ</button><span class="dr-hint" id="rcmMsg"></span></div></div>';
  document.body.appendChild(m);
  box=q('rcmForm');box.innerHTML=formHtml();
  box.addEventListener('input',()=>{dirty=true;schedule()});box.addEventListener('change',()=>{dirty=true;schedule()});
  q('rcmFullChk').addEventListener('change',e=>{setFull(e.target.checked);box.classList.toggle('nofull',!FULL);schedule(true);syncBulk()});
  q('rcmClose').addEventListener('click',close);
+ q('rcmBack').addEventListener('click',backToCup);q('rcmBack2').addEventListener('click',backToCup);
  q('rcmSave').addEventListener('click',()=>{if(save())flash('✓ បានរក្សាទុក')});
  q('rcmPrintOne').addEventListener('click',()=>{if(!cur)return;save();openDoc([entry()],FULL)});
  q('rcmDlOne').addEventListener('click',()=>{if(!cur)return;save();dlDoc([entry()],FULL,'RCM_Form_'+cur.id+'.html')});
@@ -2025,6 +2026,19 @@ function sizeFrame(){
  const s=Math.min(1,w.clientWidth/794);f.style.transform='scale('+s+')';
  w.style.height=(parseFloat(f.style.height||1123)*s)+'px';
 }
+/* back to this child's CUP / CUV tracking card (RC Search tab) */
+function goCup(id){
+ const tab=document.querySelector('#tabs button[data-tab="search"]'),sv=document.getElementById('searchView');
+ if(sv&&sv.style.display==='none'&&tab)tab.click();
+ const sel='#cards .rc-trk[data-id="'+String(id).replace(/"/g,'')+'"]';
+ const show=t=>{t.scrollIntoView({behavior:'smooth',block:'center'});t.classList.add('rcm-back-hl');setTimeout(()=>t.classList.remove('rcm-back-hl'),2500)};
+ let t=document.querySelector(sel);if(t){show(t);return}
+ /* card not on screen (filtered out / beyond first 250): search for this RC, then jump to it */
+ const si=document.getElementById('search');
+ if(si){si.value=id;si.dispatchEvent(new Event('input',{bubbles:true}))}
+ let n=0;const iv=setInterval(()=>{const c=document.querySelector(sel);if(c){clearInterval(iv);show(c)}else if(++n>20)clearInterval(iv)},200);
+}
+function backToCup(){const id=cur&&cur.id;close();if(id)goCup(id)}
 function openRcm(id){
  const x=byId(id);if(!x)return;build();cur=x;
  q('rcmWho').textContent=x.id+' · '+x.name+' · '+(x.village||'');
