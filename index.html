@@ -163,7 +163,7 @@ input,select,button{font:inherit;border:1px solid #cbc5bb;border-radius:10px;pad
 <div id="mfPreview" class="mf-preview" style="display:none"></div>
 <h2>RCM form / ទម្រង់ត្រួតពិនិត្យព័ត៌មានកុមារ</h2>
 <div class="tk-dr"><small>បំពេញទម្រង់ RCM សម្រាប់កុមារម្នាក់ៗ ដោយចុច «📋 ទម្រង់ RCM» នៅលើកាត RC (មានប្រអប់ជ្រើសរើស)។ ឈ្មោះអ្នកប្រមូលទិន្នន័យ តួនាទី និងកាលបរិច្ឆេទ ត្រូវបានទាញយកដោយស្វ័យប្រវត្តិពីការតាមដាន CUP / CUV ប្រសិនបើមិនបានបំពេញដោយដៃ។ ខាងក្រោមនេះសម្រាប់បោះពុម្ពទាំងភូមិ។</small></div>
-<div class="tk-tools"><select id="rcmV"></select><select id="rcmS"><option value="sp">កុមារមានអ្នកទំនុកបំរុង</option><option value="all">កុមារទាំងអស់</option></select><label style="font-size:13px"><input type="checkbox" id="rcmPre" checked> បំពេញព័ត៌មានស្រាប់</label><label style="font-size:13px"><input type="checkbox" id="rcmFull"> ទម្រង់ពេញ (២ ទំព័រ)</label><button id="rcmPrint" class="primary" disabled>🖨 Print / PDF</button><button id="rcmDl" disabled>⬇ Download</button><span class="tk-count" id="rcmCnt"></span></div>
+<div class="tk-tools"><select id="rcmV"></select><select id="rcmS"><option value="sp">កុមារមានអ្នកទំនុកបំរុង</option><option value="all">កុមារទាំងអស់</option></select><label style="font-size:13px"><input type="checkbox" id="rcmPre" checked> បំពេញព័ត៌មានស្រាប់</label><label style="font-size:13px"><input type="checkbox" id="rcmFull"> ទម្រង់ពេញ (២ ទំព័រ)</label><button id="rcmPrint" class="primary" disabled>🖨 Print / PDF</button><button id="rcmDl" disabled>⬇ Download</button><button id="rcmXlsx" title="Excel (.xlsx): one row per child, all saved RCM forms, for Tampermonkey auto-fill">⬇ Excel (Tampermonkey)</button><span class="tk-count" id="rcmCnt"></span></div>
 <h2>Drop reports / របាយការណ៍កុមារចាកចេញ</h2>
 <div class="tk-dr"><small>ទាញយករបាយការណ៍កុមារចាកចេញដែលបានបំពេញ និងរក្សាទុករួច ជាឯកសារតែមួយ (មួយទំព័រ A4 ក្នុងមួយកុមារ)។ បើកឯកសារ រួចចុច «បោះពុម្ព» ដើម្បីរក្សាទុកជា PDF។</small></div>
 <div class="tk-tools"><select id="tkDrVillage"></select><button id="tkDrAll" class="primary" disabled>⬇ Download all drop reports</button><span class="tk-count" id="tkDrMsg"></span></div>
@@ -2067,6 +2067,65 @@ q('rcmV').innerHTML='<option value="">ជ្រើសរើសភូមិ / Sel
 q('rcmFull').addEventListener('change',e=>{setFull(e.target.checked);count()});
 q('rcmPrint').addEventListener('click',()=>{const l=list();if(l.length)openDoc(l,FULL)});
 q('rcmDl').addEventListener('click',()=>{const l=list();if(l.length)dlDoc(l,FULL,'RCM_Form_'+q('rcmV').value.replace(/\s+/g,'_')+'.html')});
+
+/* ---------- Excel (.xlsx) export of all saved RCM forms, for Tampermonkey auto-fill ---------- */
+const XL_YN={y:'Yes',n:'No'},XL_WT={up:'Up',down:'Down',same:'Same'};
+const XL_HEAD=['rc_id','name','village','gender','age'].concat(SC,['cd_day','cd_month','cd_year'],RD);
+(function(){for(let i=0;i<NR;i++)RC.forEach(k=>XL_HEAD.push('m'+(i+1)+'_'+k))})();
+function xlRow(x){
+ const v=resolve(x,RS.forms[x.id],true),r=[x.id,x.name,x.village||'',x.gender||'',x.age||''];
+ SC.forEach(k=>r.push(v[k]||''));
+ const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(v.cd||'');r.push(m?m[3]:'',m?m[2]:'',m?m[1]:'');
+ RD.forEach(k=>r.push(k==='wt'?(XL_WT[v[k]]||''):(XL_YN[v[k]]||'')));
+ for(let i=0;i<NR;i++)RC.forEach(k=>r.push((v.rows[i]||{})[k]||''));
+ return r;
+}
+const crcT=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc32(b){let c=-1;for(let i=0;i<b.length;i++)c=crcT[(c^b[i])&255]^(c>>>8);return(c^-1)>>>0}
+function zipStore(files){
+ const enc=new TextEncoder(),parts=[],cen=[];let off=0;
+ const d=new Date(),dt=((d.getHours()<<11)|(d.getMinutes()<<5)|(d.getSeconds()>>1))&0xffff,dd=(((d.getFullYear()-1980)<<9)|((d.getMonth()+1)<<5)|d.getDate())&0xffff;
+ files.forEach(f=>{
+  const nb=enc.encode(f.name),data=enc.encode(f.text),crc=crc32(data);
+  const lh=new DataView(new ArrayBuffer(30));
+  lh.setUint32(0,0x04034b50,true);lh.setUint16(4,20,true);lh.setUint16(6,0x0800,true);lh.setUint16(8,0,true);lh.setUint16(10,dt,true);lh.setUint16(12,dd,true);
+  lh.setUint32(14,crc,true);lh.setUint32(18,data.length,true);lh.setUint32(22,data.length,true);lh.setUint16(26,nb.length,true);lh.setUint16(28,0,true);
+  parts.push(new Uint8Array(lh.buffer),nb,data);
+  const ch=new DataView(new ArrayBuffer(46));
+  ch.setUint32(0,0x02014b50,true);ch.setUint16(4,20,true);ch.setUint16(6,20,true);ch.setUint16(8,0x0800,true);ch.setUint16(10,0,true);ch.setUint16(12,dt,true);ch.setUint16(14,dd,true);
+  ch.setUint32(16,crc,true);ch.setUint32(20,data.length,true);ch.setUint32(24,data.length,true);ch.setUint16(28,nb.length,true);ch.setUint32(42,off,true);
+  cen.push(new Uint8Array(ch.buffer),nb);
+  off+=30+nb.length+data.length;
+ });
+ let cl=0;cen.forEach(p=>cl+=p.length);
+ const e=new DataView(new ArrayBuffer(22));
+ e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cl,true);e.setUint32(16,off,true);
+ return new Blob(parts.concat(cen,[new Uint8Array(e.buffer)]),{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+}
+const xlCol=n=>{let s='';n++;while(n>0){const m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=Math.floor((n-1)/26)}return s};
+const xlEsc=s=>String(s==null?'':s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function xlsxBlob(rows,sheet){
+ const sd=rows.map((r,i)=>'<row r="'+(i+1)+'">'+r.map((c,j)=>{c=String(c==null?'':c);return c===''?'':'<c r="'+xlCol(j)+(i+1)+'" t="inlineStr"><is><t xml:space="preserve">'+xlEsc(c)+'</t></is></c>'}).join('')+'</row>').join('');
+ const H='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+ return zipStore([
+  {name:'[Content_Types].xml',text:H+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>'},
+  {name:'_rels/.rels',text:H+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'},
+  {name:'xl/workbook.xml',text:H+'<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="'+xlEsc(sheet)+'" sheetId="1" r:id="rId1"/></sheets></workbook>'},
+  {name:'xl/_rels/workbook.xml.rels',text:H+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>'},
+  {name:'xl/worksheets/sheet1.xml',text:H+'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetData>'+sd+'</sheetData></worksheet>'}
+ ]);
+}
+function xlsxAll(){
+ const ids=Object.keys(RS.forms).filter(id=>byId(id));
+ if(!ids.length){bmsg('មិនទាន់មានទម្រង់ RCM ដែលបានរក្សាទុក / No saved RCM forms yet');return}
+ const xs=ids.map(byId).sort((a,b)=>String(a.village||'').localeCompare(String(b.village||''),'km')||a.id.localeCompare(b.id));
+ const rows=[XL_HEAD].concat(xs.map(xlRow));
+ const a=document.createElement('a');a.href=URL.createObjectURL(xlsxBlob(rows,'RCM'));
+ a.download='RCM_autofill_'+(T&&T.today?T.today():new Date().toISOString().slice(0,10))+'.xlsx';
+ document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+ bmsg('✓ '+xs.length+' ទម្រង់ RCM → Excel');
+}
+q('rcmXlsx').addEventListener('click',xlsxAll);
 
 /* ---------- card button, backup / merge ---------- */
 function btn(id){const f=RS.forms[id];return `<button type="button" class="dr-btn${f?' done':''}" data-rcm="${E(id)}" title="បំពេញ / បោះពុម្ពទម្រង់ RCM">📋 ទម្រង់ RCM${f?' ✓':''}</button>`}
