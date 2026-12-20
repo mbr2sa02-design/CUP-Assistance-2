@@ -2217,7 +2217,7 @@ function build(){
  q('rcmSave').addEventListener('click',()=>{if(save())flash('✓ បានរក្សាទុក')});
  q('rcmPrintOne').addEventListener('click',()=>{if(!cur)return;save();openDoc([entry()],FULL)});
  q('rcmDlOne').addEventListener('click',()=>{if(!cur)return;save();dlDoc([entry()],FULL,'RCM_Form_'+cur.id+'.html')});
- q('rcmClear').addEventListener('click',()=>{if(!cur||!confirm('សម្អាតទិន្នន័យដែលបានបំពេញដោយដៃសម្រាប់កុមារនេះ? (ព័ត៌មានស្វ័យប្រវត្តិពី CUP/CUV នៅដដែល)'))return;delete RS.forms[cur.id];persist();fillForm();dirty=false;refreshCards();flash('✓ បានសម្អាត')});
+ q('rcmClear').addEventListener('click',()=>{if(!cur||!confirm('សម្អាតទិន្នន័យដែលបានបំពេញដោយដៃសម្រាប់កុមារនេះ? (ព័ត៌មានស្វ័យប្រវត្តិពី CUP/CUV នៅដដែល)'))return;delete RS.forms[cur.id];persist();touchR(cur.id);fillForm();dirty=false;refreshCards();flash('✓ បានសម្អាត')});
  q('rcmReset').addEventListener('click',()=>{if(!cur)return;const a=auto(cur);set('cn',a.cn);set('cr',a.cr);set('cd',a.cd);dirty=true;schedule()});
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&m.classList.contains('open'))close()});
  window.addEventListener('resize',sizeFrame);
@@ -2245,7 +2245,7 @@ function save(){
  if(!cur)return false;
  const d=readForm();
  if(!Object.keys(d).length)delete RS.forms[cur.id];else{d.saved=Date.now();RS.forms[cur.id]=d}
- persist();dirty=false;refreshCards();return true;
+ persist();touchR(cur.id);dirty=false;refreshCards();return true;
 }
 function refreshCards(){try{T&&T.fillAll&&T.fillAll()}catch(e){}}
 function schedule(now){clearTimeout(pvT);pvT=setTimeout(preview,now?0:350)}
@@ -2364,9 +2364,68 @@ q('rcmXlsx').addEventListener('click',xlsxAll);
 /* ---------- card button, backup / merge ---------- */
 function btn(id){const f=RS.forms[id];return `<button type="button" class="dr-btn${f?' done':''}" data-rcm="${E(id)}" title="បំពេញ / បោះពុម្ពទម្រង់ RCM">📋 ទម្រង់ RCM${f?' ✓':''}</button>`}
 function merge(d){let n=0;const fm=d&&d.forms;if(!fm||typeof fm!=='object')return 0;
- Object.keys(fm).forEach(id=>{const c=fm[id];if(!c||typeof c!=='object'||!byId(id))return;const ex=RS.forms[id];if(!ex||(c.saved||0)>(ex.saved||0)){RS.forms[id]=c;n++}});
+ Object.keys(fm).forEach(id=>{const c=fm[id];if(!c||typeof c!=='object'||!byId(id))return;const ex=RS.forms[id];if(!ex||(c.saved||0)>(ex.saved||0)){RS.forms[id]=c;touchR(id);n++}});
  if(n)persist();return n}
-window.rcRcm={btn:btn,open:openRcm,exportData:()=>({forms:RS.forms}),merge:merge};
+
+/* ---------- online sync of RCM forms (Supabase RPC cvc_rcm_push / cvc_rcm_pull) - same pattern as the leave forms ---------- */
+const RA=window.rcAuth,RMK='rc_rcm_sync',RSYNC=!!(RA&&RA.central);
+let rm={cursor:'',seq:0,dirty:{}};
+try{const m=JSON.parse(localStorage.getItem(RMK)||'null');if(m&&typeof m==='object'){rm=Object.assign(rm,m);if(!rm.dirty||typeof rm.dirty!=='object')rm.dirty={}}}catch(e){}
+const saveRm=()=>{try{localStorage.setItem(RMK,JSON.stringify(rm))}catch(e){}};
+let rBusy=false,rAgain=false,rTimer=null;
+function touchR(id){if(!RSYNC)return;rm.seq++;rm.dirty[id]=rm.seq;saveRm();clearTimeout(rTimer);rTimer=setTimeout(syncRcm,1500)}
+async function pushRcm(){
+ const ids=Object.keys(rm.dirty);
+ for(let i=0;i<ids.length;i+=50){
+  const chunk=ids.slice(i,i+50),sent={};
+  const rows=chunk.map(id=>{sent[id]=rm.dirty[id];const f=RS.forms[id];return{rc_id:id,deleted:!f,data:f||null}});
+  await RA.rpc('cvc_rcm_push',{p_rows:rows});
+  chunk.forEach(id=>{if(rm.dirty[id]===sent[id])delete rm.dirty[id]});saveRm();
+ }
+}
+const rTrim3=x=>String(x).replace(/(\.\d{3})\d+/,'$1');
+async function pullRcm(){
+ const first=!rm.cursor;let from='';
+ if(!first){const ms=Date.parse(rTrim3(rm.cursor));if(!isNaN(ms))from=new Date(ms-120000).toISOString()}
+ let offset=0,maxTs=rm.cursor||'',changed=false;const seen=new Set();
+ for(;;){
+  const rows=await RA.rpc('cvc_rcm_pull',{p_since:from||null,p_offset:offset,p_limit:500});
+  if(!Array.isArray(rows))throw new Error('Unexpected reply');
+  rows.forEach(row=>{
+   const id=row.rc_id;seen.add(id);
+   if(row.updated_at&&String(row.updated_at)>maxTs)maxTs=String(row.updated_at);
+   if(rm.dirty[id])return;
+   if(row.deleted){if(RS.forms[id]){delete RS.forms[id];changed=true}return}
+   if(!byId(id)||!row.data||typeof row.data!=='object')return;
+   const ex=RS.forms[id];
+   if(ex&&(ex.saved||0)>(row.data.saved||0)){rm.seq++;rm.dirty[id]=rm.seq;return}
+   if(!ex||JSON.stringify(ex)!==JSON.stringify(row.data)){RS.forms[id]=row.data;changed=true}
+  });
+  if(rows.length<500)break;offset+=500;
+ }
+ if(first){Object.keys(RS.forms).forEach(id=>{if(!seen.has(id)&&!rm.dirty[id]){rm.seq++;rm.dirty[id]=rm.seq}})}
+ rm.cursor=maxTs||'1970-01-01T00:00:00.000Z';saveRm();
+ if(changed)persist();
+ return changed;
+}
+async function syncRcm(){
+ if(!RSYNC||!RA.hasSession())return;
+ if(rBusy){rAgain=true;return}
+ rBusy=true;let changed=false,ok=true;
+ try{if(!rm.cursor){changed=await pullRcm();await pushRcm()}else{await pushRcm();changed=await pullRcm()}}
+ catch(e){ok=false;try{console.warn('RCM sync failed:',e&&e.message||e)}catch(_){}}
+ rBusy=false;
+ if(changed){refreshCards();count();if(cur&&!dirty&&q('rcmModal').classList.contains('open'))fillForm()}
+ const s=q('rcmSaveMsg');
+ if(rAgain){rAgain=false;setTimeout(syncRcm,300)}
+}
+if(RSYNC){
+ window.addEventListener('online',syncRcm);window.addEventListener('rc-login',syncRcm);
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')syncRcm()});
+ setInterval(()=>{if(document.visibilityState==='visible')syncRcm()},30000);
+ setTimeout(syncRcm,2500);
+}
+window.rcRcm={sync:()=>syncRcm(),btn:btn,open:openRcm,exportData:()=>({forms:RS.forms}),merge:merge};
 syncBulk();
 refreshCards();
 })();
