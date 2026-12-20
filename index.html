@@ -195,6 +195,8 @@ window.rcFeed=(function(){
   /* what differs between the feed and the built-in list; prevAcc = sponsor accounts from the previous feed */
   function diff(rows,prevAcc){
     const P={add:[],set:{},del:[]};
+    /* the feed is the dashboard's complete RC list: a built-in child that is no longer in it is dropped, so the counts match the dashboard */
+    if(rows&&rows.length>1000){const inFeed=new Set(rows.map(r=>String(r&&r.i||'').trim()));base.forEach((b,id)=>{if(!inFeed.has(id))P.del.push(id)})}
     (rows||[]).forEach(r=>{
       const id=String(r&&r.i||'').trim();if(!id)return;
       if(r.s==='l'){if(base.has(id))P.del.push(id);return}
