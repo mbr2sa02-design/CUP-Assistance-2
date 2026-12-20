@@ -128,7 +128,7 @@ input,select,button{font:inherit;border:1px solid #cbc5bb;border-radius:10px;pad
 <div class="actions"><button class="secondary" id="cache">Save visible photos offline</button><label class="secondary" style="display:inline-flex;align-items:center;cursor:pointer">Add local photos<input id="files" type="file" accept="image/*" multiple hidden></label><button id="clear">Clear offline photos</button><button id="feedBtn" class="secondary" title="Update the sponsored-child list and sponsor names from the dashboard">🔄 Update sponsor list</button><span id="progress"></span><div id="feedStat" style="font-size:12px;color:#66756b;margin-top:6px"></div></div>
 <details class="v8-help"><summary>ជំនួយ (ចុចដើម្បីមើល)</summary><p>សម្រាប់ប្រើក្រៅបណ្ដាញ៖ នៅពេលមានអ៊ីនធឺណិត សូមជ្រើសរើសភូមិមួយ ហើយចុច «Save visible photos offline»។ អ្នកក៏អាចបន្ថែមរូបថតក្នុងឧបករណ៍ ដែលឈ្មោះឯកសារមានលេខ RC ID ដូចជា CAM-199774-0305.jpg។</p><p>នៅលើកាតកុមារនីមួយៗ (ដែលមានអ្នកទំនុកបំរុង) អ្នកអាចដាក់ធីក CUP / CUV ពេលធ្វើរួច ឬចុច ✗ ដើម្បីជ្រើសរើសមូលហេតុមិនអាចថតបាន។ ទិន្នន័យនេះបង្ហាញក្នុងផ្ទាំងតាមដាន និងរបាយការណ៍ដោយស្វ័យប្រវត្តិ។</p></details><div class="privacy">Child records and photos are sensitive. Keep this HTML file only on authorized devices and do not share it publicly.</div></section><section class="panel" id="rcmPanel" style="margin-top:14px"><h3 style="margin:0 0 4px;font-size:16px">📋 ទម្រង់ត្រួតពិនិត្យព័ត៌មានកុមារ (RCM Form)</h3><p class="hint" style="margin:0 0 10px">១ កុមារ = ១ សន្លឹក A4 រួមទាំងកុមារដែលមិនទាន់មានអ្នកទំនុកបំរុង។ ឬចុច «📋 ទម្រង់ RCM» លើកាតកុមារនីមួយៗ។</p><div class="tools" style="grid-template-columns:1fr 1fr"><select id="rcmV"></select><select id="rcmS"><option value="all">RC ទាំងអស់ (មាន + មិនទាន់មានអ្នកទំនុកបំរុង)</option><option value="sp">តែមានអ្នកទំនុកបំរុង</option><option value="no">តែមិនទាន់មានអ្នកទំនុកបំរុង</option></select></div><label class="dr-chk"><input type="checkbox" id="rcmPre" checked><span>បំពេញទិន្នន័យពីប្រព័ន្ធជាមុន (កម្រិត/ថ្នាក់ សិក្សា និងឪពុក ម្តាយ) — ដកធីកដើម្បីបោះពុម្ពទម្រង់ទទេ</span></label><div class="actions"><button class="primary" id="rcmPrint">🖨 បើក / បោះពុម្ព</button><button id="rcmDl">⬇ ទាញយកឯកសារ</button><span class="hint" id="rcmCnt" style="margin:0"></span></div></section><div class="stats" id="stats"></div><section class="cards" id="cards"></section></main><section id="trackView">
 <div class="tk-sync"><span id="tkSyncTxt"></span><button id="tkSyncBtn" style="display:none">សមកាលកម្មឥឡូវ</button></div>
-<div class="tk-sum" id="tkSum"></div>
+<div id="feedStat2" style="font-size:12px;color:#66756b;margin:0 0 8px"></div><div class="tk-sum" id="tkSum"></div>
 <div class="tk-all"><div class="tk-bar"><i id="tkAllBar" style="width:0"></i><i class="x" id="tkAllBarX" style="width:0"></i></div><small id="tkAllTxt"></small></div>
 
 <div id="tkAdmin" style="display:none">
@@ -996,7 +996,7 @@ $('#pdf').onclick=async()=>{let list=filtered();if(!list.length){alert('No match
   const C=window.CVC_SYNC||{};
   const BASE=String(C.dashUrl||'https://djonskiwivhsmgwjkhku.supabase.co').replace(/\/+$/,'');
   const KEY=String(C.dashKey||'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRqb25za2l3aXZoc21nd2praGt1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODg1Nzc5NTYsImV4cCI6MjEwNDE1Mzk1Nn0.h67QIr0HxchgLc0tVvfpwvdJCk_cLECCtkqt6u37IyU').trim();
-  const DOC='sd:cupfeed:v1',AUTH='rc_dash_auth',CACHE='rc_feed_v1';
+  const DOC='sd:rc:v1',SETDOC='sd:settings:v1',AUTH='rc_dash_auth',CACHE='rc_feed_v1';
   const el=id=>document.getElementById(id),enc=encodeURIComponent;
   const rd=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}};
   const wr=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}};
@@ -1027,9 +1027,10 @@ $('#pdf').onclick=async()=>{let list=filtered();if(!list.length){alert('No match
     }
     throw new Error('not allowed');
   }
-  async function loadJson(row){
-    if(!row.chunked){const f=await rest('shared_kv?select=value&id=eq.'+enc(DOC));return f[0]&&f[0].value}
-    const ids=Array.from({length:row.chunk_count},(_,i)=>DOC+'__c'+i);
+  async function loadJson(row,doc){
+    doc=doc||DOC;
+    if(!row.chunked){const f=await rest('shared_kv?select=value&id=eq.'+enc(doc));return f[0]&&f[0].value}
+    const ids=Array.from({length:row.chunk_count},(_,i)=>doc+'__c'+i);
     for(let a=0;a<4;a++){
       const rows=await rest('shared_kv?select=id,value,write_id&id=in.('+ids.map(x=>enc('"'+x+'"')).join(',')+')');
       const by={};rows.forEach(r=>by[r.id]=r);
@@ -1038,18 +1039,50 @@ $('#pdf').onclick=async()=>{let list=filtered();if(!list.length){alert('No match
     }
     throw new Error('feed is being written, try again in a moment');
   }
+  /* the dashboard's own RC roster (sd:rc:v1) -> the compact rows the CUP app needs */
+  function rosterRows(ros,statusMap){
+    const sm=statusMap||{};
+    const cat=r=>{
+      let k=String(r.RCStatus||'').trim().toLowerCase(),c='unclassified';
+      if(k){
+        if(sm[k])c=sm[k];
+        else if(/left|graduat|exit|withdraw|deceas|transfer/.test(k))c='left';
+        else if(/hold|suspend/.test(k))c='hold';
+        else if(/available|waiting|unsponsor/.test(k))c='available';
+        else if(/sponsor/.test(k))c='sponsored';
+      }
+      if(c==='unclassified'&&r.RCStatusKh){
+        const t=String(r.RCStatusKh);
+        if(t.indexOf('ផ្អាក')>=0)c='hold';else if(t.indexOf('អាច')>=0)c='available';else if(t.indexOf('មានអ្នកទំនុកបំរុង')>=0)c='sponsored';
+      }
+      return c;
+    };
+    const code={sponsored:'s',available:'a',hold:'h',left:'l'},rows=[];
+    Object.keys(ros||{}).forEach(k=>{
+      const r=ros[k];if(!r)return;const id=String(r.ChildID||k).trim();if(!id)return;
+      const s=code[cat(r)];if(!s)return;
+      const g=String(r.GenderKh||r.Gender||'').trim();
+      rows.push({i:id,s:s,n:String(r.ChildNameKh||r.ChildNameEn||'').trim(),g:/^m/i.test(g)?'ប្រុស':(/^f/i.test(g)?'ស្រី':g),
+        a:String(r.Age||r.AgeKh||'').trim(),v:String(r.VillageKh||'').trim(),
+        e:[r.EducationLevelKh,r.GradeKh].map(x=>String(x||'').trim()).filter(Boolean).join(' '),
+        m:String(r.MotherNameKh||r.MotherName||'').trim(),f:String(r.FatherNameKh||r.FatherName||'').trim(),
+        sp:String(r.SponsorNameKh||r.SponsorNameEn||'').trim(),sa:r.SponsorNameKh?0:1,ac:String(r.SponsorAccount||'').trim()});
+    });
+    return rows;
+  }
   function stat(){
-    const e=el('feedStat'),b=el('feedBtn');if(!e)return;
+    const e=el('feedStat'),e2=el('feedStat2'),b=el('feedBtn');if(!e)return;
     if(b)b.disabled=busy;
     if(busy){e.textContent='កំពុងពិនិត្យបញ្ជីអ្នកឧបត្ថម្ភ… · Checking the sponsor list…';return}
     const parts=[];
     if(cache&&cache.at){
       const S=cache.sum||{};
-      parts.push('បញ្ជីអ្នកឧបត្ថម្ភពីផ្ទាំងគ្រប់គ្រង · Sponsor list from dashboard: '+hhmm(cache.at));
+      parts.push('បញ្ជីអ្នកឧបត្ថម្ភពីផ្ទាំងគ្រប់គ្រង · Dashboard list '+hhmm(cache.at)+': '+(S.feedSponsored!=null?S.feedSponsored.toLocaleString()+' sponsored of '+S.feedTotal.toLocaleString()+' RC':'received')+' (built-in list: 2,966 sponsored)');
       if(S.added||S.newSponsored||S.sponsorChanged||S.removed)parts.push('RC ថ្មី '+(S.added||0)+' · អ្នកឧបត្ថម្ភថ្មី/ប្តូរ '+(S.newSponsored||0)+'/'+(S.sponsorChanged||0)+(S.removed?' · ចាកចេញ '+S.removed:''));
     }else parts.push('មិនទាន់ទទួលបានបញ្ជីថ្មីពីផ្ទាំងគ្រប់គ្រង · No dashboard update received yet (using the built-in list)');
     if(errText)parts.push('⚠ '+errText);
     e.textContent=parts.join(' — ');
+    if(e2){e2.textContent=e.textContent;e2.style.color=errText?'#b14f35':''}
   }
   function redraw(){
     try{window.rcTrack&&window.rcTrack.rebuild()}catch(e){console.warn(e)}
@@ -1069,16 +1102,18 @@ $('#pdf').onclick=async()=>{let list=filtered();if(!list.length){alert('No match
     try{
       const m=await rest('shared_kv?select=id,chunked,chunk_count,write_id,updated_at&id=eq.'+enc(DOC));
       const row=m&&m[0];
-      if(!row){errText='The dashboard has not published a sponsor list yet (an admin must open the dashboard once).'}
+      if(!row){errText='The dashboard RC list was not found.'}
       else{
         const sig=(row.chunked?'c':'v')+':'+(row.write_id||'')+':'+row.updated_at;
         if(!cache||cache.sig!==sig){
-          const json=await loadJson(row);
-          const feed=JSON.parse(json),rows=feed&&feed.rows;
-          if(!Array.isArray(rows)||!rows.length)throw new Error('empty feed');
+          const ros=JSON.parse(await loadJson(row));
+          let sm={};
+          try{const sr=await rest('shared_kv?select=id,chunked,chunk_count,write_id&id=eq.'+enc(SETDOC));if(sr&&sr[0]){const st=JSON.parse(await loadJson(sr[0],SETDOC));sm=(st&&st.statusMap)||{}}}catch(e){}
+          const rows=rosterRows(ros,sm);
+          if(!rows.length)throw new Error('the dashboard RC list is empty');
           const acc={};rows.forEach(r=>{if(r.i&&r.ac)acc[r.i]=r.ac});
           const P=window.rcFeed.diff(rows,cache&&cache.acc);
-          const sum=window.rcFeed.apply(P);
+          const sum=window.rcFeed.apply(P);sum.feedTotal=rows.length;sum.feedSponsored=rows.filter(r=>r.s==='s').length;
           cache={sig:sig,at:row.updated_at,patch:P,acc:acc,sum:sum};
           if(!wr(CACHE,cache)){errText='Could not save the update on this device (storage full); it will apply until you close the app.'}
           redraw();
