@@ -2042,7 +2042,20 @@ const RK='rc_rcm_v1',FK='rc_rcm_full_v1';
 let RS={forms:{}};try{const m=JSON.parse(localStorage.getItem(RK)||'null');if(m&&m.forms&&typeof m.forms==='object')RS=m}catch(e){}
 let FULL=false;try{FULL=localStorage.getItem(FK)==='1'}catch(e){}
 const setFull=b=>{FULL=!!b;try{localStorage.setItem(FK,FULL?'1':'0')}catch(e){}};
-function persist(){try{localStorage.setItem(RK,JSON.stringify(RS))}catch(e){alert('Could not save on this device (storage blocked or full).')}}
+/* ---------- device storage: IndexedDB (large) first, localStorage only as a fallback ---------- */
+let _idb=null;
+function idbOpen(){return _idb||(_idb=new Promise((res,rej)=>{try{const r=indexedDB.open('rc_rcm_db',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error||new Error('idb'));r.onblocked=()=>rej(new Error('idb blocked'))}catch(e){rej(e)}}).catch(e=>{_idb=null;throw e}))}
+function idbGet(k){return idbOpen().then(db=>new Promise((res,rej)=>{const r=db.transaction('kv').objectStore('kv').get(k);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}))}
+function idbPut(k,v){return idbOpen().then(db=>new Promise((res,rej)=>{const t=db.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=()=>res(true);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('abort'))}))}
+let pBusy=false,pAgain=false;
+function persist(){
+ if(pBusy){pAgain=true;return}
+ pBusy=true;const json=JSON.stringify(RS);
+ idbPut('rcm',json)
+  .then(()=>{try{localStorage.removeItem(RK)}catch(e){}})            /* saved safely in IndexedDB: free the small localStorage space */
+  .catch(()=>{try{localStorage.setItem(RK,json)}catch(e){alert('Could not save on this device (storage blocked or full).')}})
+  .then(()=>{pBusy=false;if(pAgain){pAgain=false;persist()}});
+}
 
 /* ---------- printed wording (same as the official RCM form) ---------- */
 const L={title:'ទម្រង់ត្រួតពិនិត្យព័ត៌មានកុមារ',gen:'ព័ត៌មានទូទៅរបស់កុមារ',name:'ឈ្មោះកុមារ',id:'អត្តលេខ',vil:'ភូមិ',
@@ -2371,7 +2384,7 @@ function merge(d){let n=0;const fm=d&&d.forms;if(!fm||typeof fm!=='object')retur
 const RA=window.rcAuth,RMK='rc_rcm_sync',RSYNC=!!(RA&&RA.central);
 let rm={cursor:'',seq:0,dirty:{}};
 try{const m=JSON.parse(localStorage.getItem(RMK)||'null');if(m&&typeof m==='object'){rm=Object.assign(rm,m);if(!rm.dirty||typeof rm.dirty!=='object')rm.dirty={}}}catch(e){}
-const saveRm=()=>{try{localStorage.setItem(RMK,JSON.stringify(rm))}catch(e){}};
+const saveRm=()=>{const j=JSON.stringify(rm);try{localStorage.setItem(RMK,j)}catch(e){}idbPut('rmeta',j).catch(()=>{})};
 let rBusy=false,rAgain=false,rTimer=null;
 function touchR(id){if(!RSYNC)return;rm.seq++;rm.dirty[id]=rm.seq;saveRm();clearTimeout(rTimer);rTimer=setTimeout(syncRcm,1500)}
 async function pushRcm(){
@@ -2410,15 +2423,31 @@ async function pullRcm(){
 }
 async function syncRcm(){
  if(!RSYNC||!RA.hasSession())return;
+ await rcmReady;
  if(rBusy){rAgain=true;return}
  rBusy=true;let changed=false,ok=true;
  try{if(!rm.cursor){changed=await pullRcm();await pushRcm()}else{await pushRcm();changed=await pullRcm()}}
  catch(e){ok=false;try{console.warn('RCM sync failed:',e&&e.message||e)}catch(_){}}
  rBusy=false;
  if(changed){refreshCards();count();if(cur&&!dirty&&q('rcmModal').classList.contains('open'))fillForm()}
- const s=q('rcmSaveMsg');
  if(rAgain){rAgain=false;setTimeout(syncRcm,300)}
 }
+const rcmReady=(async()=>{
+ try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
+ let changed=false;
+ try{
+  const j=await idbGet('rcm');
+  if(j){const d=JSON.parse(j),fm=d&&d.forms;
+   if(fm&&typeof fm==='object')Object.keys(fm).forEach(id=>{const c=fm[id];if(!c||typeof c!=='object')return;const ex=RS.forms[id];if(!ex||(c.saved||0)>(ex.saved||0)){RS.forms[id]=c;changed=true}})}
+  const mj=await idbGet('rmeta');
+  if(mj){const d=JSON.parse(mj);if(d&&typeof d==='object'){
+   Object.keys(d.dirty||{}).forEach(id=>{if(!rm.dirty[id])rm.dirty[id]=d.dirty[id]});
+   rm.seq=Math.max(rm.seq||0,d.seq||0);
+   if(d.cursor&&String(d.cursor)>String(rm.cursor||''))rm.cursor=d.cursor}}
+ }catch(e){}
+ persist();saveRm();   /* move anything that was only in localStorage into IndexedDB */
+ if(changed){try{refreshCards();count()}catch(e){}}
+})();
 if(RSYNC){
  window.addEventListener('online',syncRcm);window.addEventListener('rc-login',syncRcm);
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')syncRcm()});
