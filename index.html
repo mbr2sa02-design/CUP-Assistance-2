@@ -184,6 +184,14 @@ const FEED_ST={s:'មានអ្នកទំនុកបំរុង',a:'អា
 window.rcFeed=(function(){
   const base=new Map(BASE_DATA.map(x=>[x.id,x])),known=new Set(BASE_DATA.map(x=>x.village).filter(Boolean));
   const fixV=v=>{v=String(v||'').trim();if(!v)return'';if(known.has(v))return v;const w=v.replace(/^ភូមិ\s*/,'').trim();return known.has(w)?w:v};
+  /* same sponsor written differently (titles, comma, word order)? */
+  const TIT=/^(លោកស្រី|លោក|អ្នកស្រី|កញ្ញា|ម្ចាស់|Mr\.?|Mrs\.?|Ms\.?|Miss)$/i;
+  const toks=s=>String(s||'').replace(/[\u200B\u200C\u200D]/g,'').split(/[\s,]+/).filter(t=>t&&!TIT.test(t));
+  function sameName(a,b){
+    const x=toks(a),y=toks(b);if(!x.length||!y.length)return true;
+    const [s,l]=x.length<=y.length?[x,y]:[y,x];
+    return s.every(t=>l.indexOf(t)>=0);
+  }
   /* what differs between the feed and the built-in list; prevAcc = sponsor accounts from the previous feed */
   function diff(rows,prevAcc){
     const P={add:[],set:{},del:[]};
@@ -198,7 +206,7 @@ window.rcFeed=(function(){
       if(st===FEED_ST.s){
         if(r.sp){
           /* a verified Khmer name always wins; an automatic guess only replaces a name when the sponsor really changed */
-          if(b.sponsor!==r.sp&&(!r.sa||!b.sponsor||b.status!==FEED_ST.s||acChanged))o.sponsor=r.sp;
+          if(b.sponsor!==r.sp&&(b.status!==FEED_ST.s||!b.sponsor||acChanged||(!r.sa&&!sameName(b.sponsor,r.sp))))o.sponsor=r.sp;
         }else if(acChanged)o.sponsor='';
       }
       if(!b.village&&r.v)o.village=fixV(r.v);
@@ -1001,6 +1009,10 @@ $('#pdf').onclick=async()=>{let list=filtered();if(!list.length){alert('No match
   const rd=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}};
   const wr=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}};
   let auth=rd(AUTH),cache=rd(CACHE),busy=false,lastTry=0,errText='';
+  /* the update is kept in its own IndexedDB (localStorage is shared with the tracking data and can be full) */
+  const idb=()=>new Promise(ok=>{try{const q=indexedDB.open('rc-feed-v1',1);q.onupgradeneeded=e=>e.target.result.createObjectStore('kv');q.onsuccess=e=>ok(e.target.result);q.onerror=()=>ok(null)}catch(e){ok(null)}});
+  async function idbGet(){const d=await idb();if(!d)return null;return new Promise(ok=>{try{const r=d.transaction('kv').objectStore('kv').get('cache');r.onsuccess=()=>ok(r.result||null);r.onerror=()=>ok(null)}catch(e){ok(null)}})}
+  async function idbPut(v){const d=await idb();if(!d)return false;return new Promise(ok=>{try{const t=d.transaction('kv','readwrite');t.objectStore('kv').put(v,'cache');t.oncomplete=()=>ok(true);t.onerror=()=>ok(false);t.onabort=()=>ok(false)}catch(e){ok(false)}})}
   const hhmm=iso=>{try{const d=new Date(iso);return d.toLocaleDateString('en-GB',{day:'2-digit',month:'short'})+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')}catch(e){return''}};
 
   async function token(force){
@@ -1115,13 +1127,14 @@ $('#pdf').onclick=async()=>{let list=filtered();if(!list.length){alert('No match
           const P=window.rcFeed.diff(rows,cache&&cache.acc);
           const sum=window.rcFeed.apply(P);sum.feedTotal=rows.length;sum.feedSponsored=rows.filter(r=>r.s==='s').length;
           cache={sig:sig,at:row.updated_at,patch:P,acc:acc,sum:sum};
-          if(!wr(CACHE,cache)){errText='Could not save the update on this device (storage full); it will apply until you close the app.'}
+          if(await idbPut(cache)){try{localStorage.removeItem(CACHE)}catch(e){}}else{errText='Could not save the update on this device (storage full); it will apply until you close the app.'}
           redraw();
         }
       }
     }catch(e){errText=String(e&&e.message||e)}
     busy=false;stat();
   }
+  idbGet().then(v=>{if(v&&v.patch&&(!cache||cache.sig!==v.sig)){cache=v;window.rcFeed.apply(v.patch);redraw();stat()}});
   const b=el('feedBtn');if(b)b.addEventListener('click',()=>pull(true));
   window.addEventListener('online',()=>pull(false));
   window.addEventListener('rc-login',()=>pull(false));
