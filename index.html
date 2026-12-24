@@ -2476,6 +2476,11 @@ refreshCards();
 .rp-Pending{background:#fff1cc;color:#7a5200}.rp-Approved{background:#d9f2e3;color:#12603a}.rp-Rejected{background:#fde0e0;color:#a30018}
 .rp-id{white-space:nowrap;font-weight:700}
 #rpSum .rp-b{white-space:normal}
+.rp-card{background:#fff;border:1px solid #f0b8b8;border-left:5px solid #a30018;border-radius:12px;padding:10px 12px;margin:0 0 10px;line-height:1.8}
+.rp-card .rp-why{font-weight:700;color:#a30018;margin-top:4px}
+.rp-card .rp-fix{background:#eaf6ef;border-radius:8px;padding:6px 10px;margin-top:6px}
+.rp-card ul{margin:2px 0;padding-left:20px}
+.rp-card small{display:block;color:#66756b;margin-top:6px}
 </style>
 <section id="reportView">
   <div class="rp-box">
@@ -2487,8 +2492,8 @@ refreshCards();
     <h2>ស្ថានភាព / Status</h2>
     <div class="rp-scroll"><table class="rp-t" id="rpSum"></table></div>
     <h2 id="rpRejH" style="color:#a30018"></h2>
-    <div class="rp-tools"><button type="button" id="rpCopy">Copy rejected IDs</button><button type="button" id="rpExpRej">Export rejected (CSV)</button><span id="rpMsg" style="font-size:13px"></span></div>
-    <div class="rp-scroll"><table class="rp-t" id="rpRej"></table></div>
+    <div class="rp-tools"><button type="button" id="rpCopy">Copy rejected IDs</button><button type="button" id="rpExpRej">Export rejected (CSV)</button><button type="button" id="rpPrint">Print for CVC / បោះពុម្ព</button><span id="rpMsg" style="font-size:13px"></span></div>
+    <div id="rpRej"></div>
     <h2>All submissions / បញ្ជីទាំងអស់</h2>
     <div class="rp-tools">
       <input id="rpQ" placeholder="Search RC ID or name" autocomplete="off">
@@ -2573,6 +2578,32 @@ refreshCards();
     q('rpCount').textContent='Showing '+Math.min(limit,shown.length).toLocaleString()+' of '+shown.length.toLocaleString();
     q('rpMore').style.display=shown.length>limit?'':'none';
   }
+  /* Khmer meaning and recapture steps, by the reason number in the report */
+  const WHY={
+    '2':{km:'រូបថត៖ មានកុមារលើសពីម្នាក់ក្នុងរូប។ វីដេអូ៖ មិនច្បាស់ថាអ្នកណាជាអ្នកនិយាយ ឬអ្នកត្រូវបានសម្ភាសន៍។',
+      fix:['ថតកុមារម្នាក់គត់ ដោយគ្មានកុមារផ្សេងនៅក្នុងរូប។','ពិនិត្យផ្ទៃខាងក្រោយ កុំឱ្យមានមនុស្សផ្សេងជាប់ក្នុងរូប។','បើជាវីដេអូ ត្រូវឱ្យឃើញច្បាស់ថាកុមារណាកំពុងនិយាយ។']},
+    '9':{km:'កុមារក្នុងរូប ឬវីដេអូនេះ ខុសពីកុមារក្នុងរូប ឬវីដេអូដែលបានអនុម័តពីមុន។',
+      fix:['ផ្ទៀងផ្ទាត់លេខកូដ RC ឈ្មោះ និងអាយុ ជាមួយកុមារ និងអាណាព្យាបាល មុនពេលថត។','ប្រៀបធៀបជាមួយរូបថតចាស់ របស់កុមារ។','បើពិតជាកុមារដដែល តែមុខមាត់ផ្លាស់ប្តូរ សូមប្រាប់បុគ្គលិកទទួលបន្ទុក។']},
+    '27':{km:'សម្លៀកបំពាក់ ឬរបស់ផ្សេងក្នុងរូប (រួមទាំងយានយន្ត និងទូរស័ព្ទស្មាតហ្វូន) បង្ហាញច្បាស់ថាមានជីវភាពធូរធារ ឬមិនខ្វះខាត។',
+      fix:['ជ្រើសរើសកន្លែងថតសាមញ្ញ ដែលគ្មានម៉ូតូ ឡាន ឬទូរទស្សន៍។','ទុកទូរស័ព្ទ និងគ្រឿងអលង្ការចេញពីរូប។','ឱ្យកុមារស្លៀកពាក់ស្អាត សាមញ្ញ ដូចប្រចាំថ្ងៃ។']},
+    '36':{km:'ឥរិយាបថកុមារមិនសមរម្យ ដូចជា កាន់ CEW អង្គុយកន្ធែកជើង ធ្វើសញ្ញាដៃមិនសមរម្យ ដេក ជាដើម។',
+      fix:['ឱ្យកុមារឈរ ឬអង្គុយត្រង់ ជើងទាំងពីរនៅជិតគ្នា។','ដាក់ដៃធម្មតា កុំធ្វើសញ្ញាដៃ (ដូចជាលើកម្រាមដៃ)។','ដៃទទេ មិនកាន់របស់អ្វី ហើយកុំឱ្យកុមារដេក។']}
+  };
+  const whyOf=r=>WHY[(String(r.why).match(/^\s*(\d+)\s*-/)||[])[1]];
+  const whyKm=r=>{const w=whyOf(r);return w?w.km:'មិនទាន់មានការបកប្រែសម្រាប់មូលហេតុនេះទេ សូមសួរបុគ្គលិកទទួលបន្ទុក។'};
+  const fixKm=r=>{const w=whyOf(r);return w?w.fix:[]};
+  const itemKm=r=>r.it==='CUP'?'ថតរូបម្តងទៀត (CUP)':'ថតវីដេអូម្តងទៀត (CUV)';
+  const cardHtml=(r,link)=>'<div class="rp-card"><div><b>'+(link?'<a href="#" data-id="'+esc(r.id)+'">'+esc(r.id)+'</a>':esc(r.id))+'</b> · '+esc(r.name)+' · ភូមិ'+esc(r.vil)+'</div>'+
+    '<div><span class="rp-b rp-Rejected">'+itemKm(r)+'</span></div><div class="rp-why">មូលហេតុ៖ '+esc(whyKm(r))+'</div>'+
+    (fixKm(r).length?'<div class="rp-fix"><b>របៀបថតឡើងវិញ៖</b><ul>'+fixKm(r).map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul></div>':'')+
+    '<small>'+esc(r.why)+(r.dec?' · បដិសេធថ្ងៃ '+esc(r.dec):'')+'</small></div>';
+  function printRejected(){
+    const w=window.open('','_blank');if(!w){q('rpMsg').textContent='Please allow pop-ups to print.';return}
+    w.document.write('<!doctype html><html lang="km"><head><meta charset="utf-8"><title>CUP CUV rejected</title><style>body{font-family:"Khmer OS Battambang","Noto Sans Khmer",sans-serif;font-size:13px}a{color:#000}'+
+      [...document.querySelectorAll('style')].map(s=>s.textContent).join('').match(/\.rp-(card|b|Rejected)[^{}]*\{[^}]*\}/g).join('')+
+      '.rp-card{break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}</style></head><body><h3>បញ្ជីកុមារត្រូវថតឡើងវិញ (CUP / CUV)</h3>'+rejected().map(r=>cardHtml(r,false)).join('')+'</body></html>');
+    w.document.close();w.focus();setTimeout(()=>w.print(),400);
+  }
   const rejected=()=>rep.list.filter(r=>r.s==='Rejected');
   function render(){
     q('rpBody').style.display=rep?'':'none';q('rpRemove').style.display=rep?'':'none';
@@ -2585,8 +2616,7 @@ refreshCards();
       '<tr><td><b>Total</b></td><td class="n">'+n('CUP').toLocaleString()+'</td><td class="n">'+n('CUV').toLocaleString()+'</td><td class="n">'+n().toLocaleString()+'</td></tr></tbody>';
     const rj=rejected();
     q('rpRejH').textContent='Rejected ID / លេខកូដដែលត្រូវបានបដិសេធ ('+rj.length+')';
-    q('rpRej').innerHTML='<thead><tr><th>RC ID</th><th>Name</th><th>Village</th><th>Item</th><th>Rejected on</th><th>Reason</th></tr></thead><tbody>'+
-      (rj.map(r=>'<tr>'+idCell(r)+'<td>'+esc(r.name)+'</td><td>'+esc(r.vil)+'</td><td>'+r.it+'</td><td>'+esc(r.dec)+'</td><td>'+esc(r.why)+'</td></tr>').join('')||'<tr><td colspan="6">No rejected items.</td></tr>')+'</tbody>';
+    q('rpRej').innerHTML=rj.map(r=>cardHtml(r,true)).join('')||'<div class="rp-box">No rejected items.</div>';
     const v=q('rpVil').value,vs=[...new Set(rep.list.map(r=>r.vil))].sort((a,b)=>a.localeCompare(b,'km'));
     q('rpVil').innerHTML='<option value="">All villages</option>'+vs.map(x=>'<option>'+esc(x)+'</option>').join('');
     q('rpVil').value=vs.includes(v)?v:'';
@@ -2595,7 +2625,7 @@ refreshCards();
 
   function exportCSV(rows,name){
     const cc=c=>{c=String(c==null?'':c);if(/^[=+\-@]/.test(c))c="'"+c;return /[",\n\r]/.test(c)?'"'+c.replace(/"/g,'""')+'"':c};
-    const all=[['RC ID','Name','Village','Item','Status','Uploaded','Decided','Rejection reason']].concat(rows.map(r=>[r.id,r.name,r.vil,r.it,r.s,r.up,r.dec,r.why]));
+    const all=[['RC ID','Name','Village','Item','Status','Uploaded','Decided','Rejection reason','មូលហេតុ','របៀបថតឡើងវិញ']].concat(rows.map(r=>[r.id,r.name,r.vil,r.it,r.s,r.up,r.dec,r.why,r.why?whyKm(r):'',r.why?fixKm(r).join(' '):'']));
     const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\uFEFF'+all.map(r=>r.map(cc).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
     a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
   }
@@ -2612,6 +2642,7 @@ refreshCards();
   q('rpMore').addEventListener('click',()=>{limit+=200;renderList()});
   q('rpExpAll').addEventListener('click',()=>exportCSV(shown,'CUP_CUV_report_list.csv'));
   q('rpExpRej').addEventListener('click',()=>exportCSV(rejected(),'CUP_CUV_rejected.csv'));
+  q('rpPrint').addEventListener('click',printRejected);
   q('rpCopy').addEventListener('click',async()=>{
     const ids=[...new Set(rejected().map(r=>r.id))];
     try{await navigator.clipboard.writeText(ids.join('\n'));q('rpMsg').textContent=ids.length+' ID(s) copied.'}catch(_){q('rpMsg').textContent=ids.join(', ')}
