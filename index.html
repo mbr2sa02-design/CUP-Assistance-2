@@ -2484,9 +2484,10 @@ refreshCards();
 </style>
 <section id="reportView">
   <div class="rp-box">
-    <label class="rp-up">⬆ Upload CUP / CUV report (CSV) / ផ្ទុករបាយការណ៍<input id="rpFile" type="file" accept=".csv,text/csv" hidden></label>
+    <label class="rp-up" id="rpUpL">⬆ Upload CUP / CUV report (CSV) / ផ្ទុករបាយការណ៍<input id="rpFile" type="file" accept=".csv,text/csv" hidden></label>
     <button type="button" id="rpRemove" style="display:none">Remove report</button>
     <div id="rpInfo" style="margin-top:8px;font-size:13px"></div>
+    <div id="rpShare" style="margin-top:4px;font-size:13px;font-weight:700"></div>
   </div>
   <div id="rpBody" style="display:none">
     <h2>ស្ថានភាព / Status</h2>
@@ -2521,7 +2522,7 @@ refreshCards();
     const b=e.target.closest('button[data-tab]');if(!b)return;
     const on=b.dataset.tab==='report';
     q('reportView').style.display=on?'block':'none';
-    if(on){q('searchView').style.display='none';q('trackView').style.display='none';tabs.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));render()}
+    if(on){q('searchView').style.display='none';q('trackView').style.display='none';tabs.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));render();share()}
   });
 
   /* storage (this device) */
@@ -2566,6 +2567,44 @@ refreshCards();
     return {name:name,at:new Date().toLocaleString(),period:period,skipped:skipped,list:list};
   }
 
+  /* ---------- share with all CVCs through Supabase ---------- */
+  const central=()=>!!(window.rcAuth&&window.rcAuth.central);
+  const user=()=>(window.rcCurrentUser&&window.rcCurrentUser())||null;
+  const admin=()=>!central()||!!(user()&&user().role==='admin');
+  let sync={stamp:null,pending:null},busy=false,again=false,note='',bad=false;
+  const save=()=>db('readwrite',s=>s.put({rep:rep,sync:sync},'v2'));
+  function say(t,isBad){note=t;bad=!!isBad;const el=q('rpShare');el.textContent=t;el.style.color=isBad?'#a30018':'#12603a'}
+  async function share(){
+    if(!central()||!user()||!window.rcAuth.hasSession())return;
+    if(busy){again=true;return}
+    busy=true;
+    try{
+      await ready;
+      if(sync.pending&&admin()){
+        const sending=sync.pending,body=sending==='remove'?null:rep;
+        say('កំពុងផ្ញើទៅ CVC… / Sharing…');
+        const d=await window.rcAuth.rpc('cvc_report_put',{p_report:body});
+        if(sync.pending===sending&&body===(sending==='remove'?null:rep)){sync={stamp:d.stamp,pending:null};await save().catch(()=>{})}else again=true;
+        say(sending==='remove'?'✓ Removed for all CVCs.':'✓ Shared with all CVCs / បានចែករំលែកទៅ CVC ទាំងអស់');
+      }else{
+        const d=await window.rcAuth.rpc('cvc_report_get',{p_stamp:sync.stamp});
+        if(sync.pending&&admin()){again=true}
+        else if(d.stamp===null&&rep&&admin()){sync.pending='put';again=true}   /* report uploaded before sharing was set up */
+        else if(!d.same){rep=d.report||null;sync={stamp:d.stamp,pending:null};limit=200;await save().catch(()=>{});render();say(rep?'✓ Updated / បានធ្វើបច្ចុប្បន្នភាព':'')}
+        else if(rep)say('✓ Up to date / ទិន្នន័យថ្មីបំផុត');
+      }
+    }catch(e){
+      if(e.status===404)say(admin()?'Sharing is not set up yet: run supabase-report-sync.sql in Supabase.':'ការចែករំលែកមិនទាន់បានកំណត់ទេ។',true);
+      else if(e.status)say('Sharing error: '+e.message+' (HTTP '+e.status+')',true);
+      else say(sync.pending?'No internet. It will be shared when you are online.':'គ្មានអ៊ីនធឺណិត / Offline',true);
+    }
+    busy=false;
+    if(again){again=false;share()}
+  }
+  window.addEventListener('online',share);window.addEventListener('rc-login',()=>{render();share()});
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')share()});
+  setInterval(()=>{if(document.visibilityState==='visible')share()},60000);
+
   const idCell=r=>'<td class="rp-id"><a href="#" data-id="'+esc(r.id)+'">'+esc(r.id)+'</a></td>';
   function filtered(){
     const s=q('rpQ').value.trim().toLowerCase(),st=q('rpSt').value,it=q('rpIt').value,v=q('rpVil').value;
@@ -2606,8 +2645,10 @@ refreshCards();
   }
   const rejected=()=>rep.list.filter(r=>r.s==='Rejected');
   function render(){
-    q('rpBody').style.display=rep?'':'none';q('rpRemove').style.display=rep?'':'none';
-    if(!rep){q('rpInfo').textContent='No report yet. Choose the “ChildMediaSubmissionReportDetails” CSV file. The report is saved on this device only.';return}
+    q('rpUpL').style.display=admin()?'':'none';
+    q('rpBody').style.display=rep?'':'none';q('rpRemove').style.display=rep&&admin()?'':'none';
+    say(note,bad);
+    if(!rep){q('rpInfo').textContent=admin()?'No report yet. Choose the “ChildMediaSubmissionReportDetails” CSV file.'+(central()?'':' Sharing is off on this copy, so it stays on this device.'):'មិនទាន់មានរបាយការណ៍ទេ។ វានឹងបង្ហាញដោយស្វ័យប្រវត្តិ ពេលមានអ៊ីនធឺណិត។ / No report yet.';return}
     q('rpInfo').textContent=rep.name+' · Period: '+(rep.period||'—')+' · uploaded '+rep.at+(rep.skipped?' · '+rep.skipped+' row(s) without CUP/CUV skipped':'');
     const sts=['Pending','Approved','Rejected'];rep.list.forEach(r=>{if(!sts.includes(r.s))sts.push(r.s)});
     const n=(it,s)=>rep.list.filter(r=>(!it||r.it===it)&&(!s||r.s===s)).length;
@@ -2633,11 +2674,13 @@ refreshCards();
   q('rpFile').addEventListener('change',async e=>{
     const f=e.target.files[0];e.target.value='';if(!f)return;
     try{
-      const next=build(await f.text(),f.name);rep=next;limit=200;render();
-      try{await db('readwrite',s=>s.put(rep,'r'))}catch(_){q('rpInfo').textContent+=' · Could not save on this device; upload again after closing.'}
+      if(!admin())return;
+      const next=build(await f.text(),f.name);await ready;rep=next;if(central())sync.pending='put';limit=200;render();
+      try{await save()}catch(_){q('rpInfo').textContent+=' · Could not save on this device; upload again after closing.'}
+      share();
     }catch(err){alert(err.message)}
   });
-  q('rpRemove').addEventListener('click',async()=>{if(!confirm('Remove the uploaded report from this device?'))return;rep=null;render();try{await db('readwrite',s=>s.delete('r'))}catch(_){}});
+  q('rpRemove').addEventListener('click',async()=>{if(!admin()||!confirm(central()?'Remove the report for ALL CVCs?':'Remove the uploaded report from this device?'))return;rep=null;if(central())sync.pending='remove';render();try{await save()}catch(_){}share()});
   ['rpQ','rpSt','rpIt','rpVil'].forEach(i=>q(i).addEventListener(i==='rpQ'?'input':'change',()=>{limit=200;renderList()}));
   q('rpMore').addEventListener('click',()=>{limit+=200;renderList()});
   q('rpExpAll').addEventListener('click',()=>exportCSV(shown,'CUP_CUV_report_list.csv'));
@@ -2654,7 +2697,11 @@ refreshCards();
     const v=q('village');if(v.value){v.value='';v.dispatchEvent(new Event('change',{bubbles:true}))}
     const s=q('search');s.value=a.dataset.id;s.dispatchEvent(new Event('input',{bubbles:true}));window.scrollTo(0,0);
   });
-  db('readonly',s=>s.get('r')).then(r=>{if(r&&!rep){rep=r;if(q('reportView').style.display==='block')render()}}).catch(()=>{});
+  const ready=(async()=>{try{
+    const v=await db('readonly',s=>s.get('v2'));
+    if(v){rep=v.rep;sync=v.sync||sync}else rep=(await db('readonly',s=>s.get('r')))||null;
+  }catch(_){}})();
+  ready.then(()=>{render();share()});
   render();
 })();
 </script>
