@@ -2459,4 +2459,172 @@ syncBulk();
 refreshCards();
 })();
 </script>
+<!-- ===== CUP / CUV submission report (Horizon CSV): review status + rejected list ===== -->
+<style>
+#reportView{display:none;max-width:1200px;margin:0 auto;padding:12px}
+#reportView h2{font-size:16px;margin:18px 0 8px}
+.rp-box{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px}
+.rp-up{display:inline-block;background:#14633f;color:#fff;border-radius:8px;padding:9px 14px;cursor:pointer;font-weight:700}
+.rp-tools{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 8px;align-items:center}
+.rp-tools input,.rp-tools select{padding:7px;max-width:100%}
+.rp-scroll{overflow:auto;max-height:65vh;background:#fff;border:1px solid var(--line);border-radius:12px}
+.rp-t{width:100%;border-collapse:collapse;font-size:13px}
+.rp-t th,.rp-t td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+.rp-t th{position:sticky;top:0;background:#eef3f0}
+.rp-t td.n,.rp-t th.n{text-align:right}
+.rp-b{display:inline-block;border-radius:20px;padding:2px 8px;font-weight:700;white-space:nowrap}
+.rp-Pending{background:#fff1cc;color:#7a5200}.rp-Approved{background:#d9f2e3;color:#12603a}.rp-Rejected{background:#fde0e0;color:#a30018}
+.rp-id{white-space:nowrap;font-weight:700}
+#rpSum .rp-b{white-space:normal}
+</style>
+<section id="reportView">
+  <div class="rp-box">
+    <label class="rp-up">⬆ Upload CUP / CUV report (CSV) / ផ្ទុករបាយការណ៍<input id="rpFile" type="file" accept=".csv,text/csv" hidden></label>
+    <button type="button" id="rpRemove" style="display:none">Remove report</button>
+    <div id="rpInfo" style="margin-top:8px;font-size:13px"></div>
+  </div>
+  <div id="rpBody" style="display:none">
+    <h2>ស្ថានភាព / Status</h2>
+    <div class="rp-scroll"><table class="rp-t" id="rpSum"></table></div>
+    <h2 id="rpRejH" style="color:#a30018"></h2>
+    <div class="rp-tools"><button type="button" id="rpCopy">Copy rejected IDs</button><button type="button" id="rpExpRej">Export rejected (CSV)</button><span id="rpMsg" style="font-size:13px"></span></div>
+    <div class="rp-scroll"><table class="rp-t" id="rpRej"></table></div>
+    <h2>All submissions / បញ្ជីទាំងអស់</h2>
+    <div class="rp-tools">
+      <input id="rpQ" placeholder="Search RC ID or name" autocomplete="off">
+      <select id="rpSt"><option value="">All status</option><option value="Pending">Pending review / រង់ចាំពិនិត្យ</option><option value="Approved">Approved / អនុម័ត</option><option value="Rejected">Rejected / បដិសេធ</option></select>
+      <select id="rpIt"><option value="">CUP and CUV</option><option>CUP</option><option>CUV</option></select>
+      <select id="rpVil"></select>
+      <button type="button" id="rpExpAll">Export this list (CSV)</button>
+    </div>
+    <div class="rp-scroll"><table class="rp-t" id="rpList"></table></div>
+    <div class="rp-tools" style="margin-top:8px"><span id="rpCount"></span><button type="button" id="rpMore">Show more</button></div>
+  </div>
+</section>
+<script>
+(function(){
+  const q=id=>document.getElementById(id);
+  const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const LABEL={Pending:'Pending review / រង់ចាំពិនិត្យ',Approved:'Approved / អនុម័ត',Rejected:'Rejected / បដិសេធ'};
+  const badge=s=>'<span class="rp-b rp-'+(LABEL[s]?s:'')+'">'+esc(LABEL[s]||s)+'</span>';
+  let rep=null,limit=200,shown=[];
+
+  /* tab */
+  const tabs=q('tabs'),btn=document.createElement('button');
+  btn.type='button';btn.dataset.tab='report';btn.textContent='Report / របាយការណ៍';tabs.appendChild(btn);
+  tabs.addEventListener('click',e=>{
+    const b=e.target.closest('button[data-tab]');if(!b)return;
+    const on=b.dataset.tab==='report';
+    q('reportView').style.display=on?'block':'none';
+    if(on){q('searchView').style.display='none';q('trackView').style.display='none';tabs.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));render()}
+  });
+
+  /* storage (this device) */
+  function db(mode,fn){return new Promise((ok,no)=>{const o=indexedDB.open('rc_cupcuv_report',1);
+    o.onupgradeneeded=()=>o.result.createObjectStore('s');o.onerror=()=>no(o.error);
+    o.onsuccess=()=>{const d=o.result,t=d.transaction('s',mode),r=fn(t.objectStore('s'));t.oncomplete=()=>{d.close();ok(r.result)};t.onerror=t.onabort=()=>{d.close();no(t.error)}}})}
+
+  function parseCSV(t){
+    const rows=[];let row=[],f='',inQ=false;t=t.replace(/^\uFEFF/,'');
+    for(let i=0;i<t.length;i++){const c=t[i];
+      if(inQ){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else inQ=false}else f+=c}
+      else if(c==='"')inQ=true;else if(c===','){row.push(f);f=''}
+      else if(c==='\n'){row.push(f);rows.push(row);row=[];f=''}
+      else if(c!=='\r')f+=c}
+    if(f||row.length){row.push(f);rows.push(row)}
+    return rows;
+  }
+  const time=s=>Date.parse(s)||0;
+  const rank={Rejected:0,Pending:1,Approved:2};
+  function build(text,name){
+    const rows=parseCSV(text),head=(rows.shift()||[]).map(h=>h.trim().toLowerCase());
+    const col=n=>head.indexOf(n.toLowerCase());
+    const miss=['ChildID','ChildContent','Status'].filter(n=>col(n)<0);
+    if(miss.length)throw new Error('This file is missing the column(s): '+miss.join(', '));
+    const app={};DATA.forEach(x=>app[x.id]=x);
+    const best={};let period='',skipped=0;
+    rows.forEach(r=>{
+      const g=n=>col(n)<0?'':String(r[col(n)]||'').trim();
+      const id=g('ChildID'),it=g('ChildContent').toUpperCase();
+      if(!id||(it!=='CUP'&&it!=='CUV')){if(r.length>1)skipped++;return}
+      let s=g('Status');s=/^approv/i.test(s)?'Approved':/^reject/i.test(s)?'Rejected':/^pend/i.test(s)?'Pending':s;
+      period=period||g('ReportPeriod').replace(/^Report Period:\s*/i,'');
+      const a=app[id]||{};
+      const o={id:id,it:it,s:s,name:a.name||g('ChildName'),vil:a.village||g('Community').replace(/^[A-Z]{2}\d+-\d+-/,'')||'—',
+        up:g('HorizonUploadDate'),dec:s==='Pending'?'':g('RejectedApprovedDate'),why:g('ReasonforRejection')};
+      /* one row per child per item: the latest upload wins */
+      const k=id+'|'+it,p=best[k];
+      if(!p||time(o.up)>time(p.up)||(time(o.up)===time(p.up)&&(rank[o.s]||0)>(rank[p.s]||0)))best[k]=o;
+    });
+    const list=Object.values(best).sort((a,b)=>a.vil.localeCompare(b.vil,'km')||a.id.localeCompare(b.id)||a.it.localeCompare(b.it));
+    if(!list.length)throw new Error('No CUP or CUV rows were found in this file.');
+    return {name:name,at:new Date().toLocaleString(),period:period,skipped:skipped,list:list};
+  }
+
+  const idCell=r=>'<td class="rp-id"><a href="#" data-id="'+esc(r.id)+'">'+esc(r.id)+'</a></td>';
+  function filtered(){
+    const s=q('rpQ').value.trim().toLowerCase(),st=q('rpSt').value,it=q('rpIt').value,v=q('rpVil').value;
+    return rep.list.filter(r=>(!st||r.s===st)&&(!it||r.it===it)&&(!v||r.vil===v)&&(!s||r.id.toLowerCase().includes(s)||r.name.toLowerCase().includes(s)));
+  }
+  function renderList(){
+    shown=filtered();
+    q('rpList').innerHTML='<thead><tr><th>RC ID</th><th>Name</th><th>Village</th><th>Item</th><th>Status</th><th>Uploaded</th><th>Decided</th></tr></thead><tbody>'+
+      (shown.slice(0,limit).map(r=>'<tr>'+idCell(r)+'<td>'+esc(r.name)+'</td><td>'+esc(r.vil)+'</td><td>'+r.it+'</td><td>'+badge(r.s)+'</td><td>'+esc(r.up)+'</td><td>'+esc(r.dec)+'</td></tr>').join('')||'<tr><td colspan="7">No matching rows.</td></tr>')+'</tbody>';
+    q('rpCount').textContent='Showing '+Math.min(limit,shown.length).toLocaleString()+' of '+shown.length.toLocaleString();
+    q('rpMore').style.display=shown.length>limit?'':'none';
+  }
+  const rejected=()=>rep.list.filter(r=>r.s==='Rejected');
+  function render(){
+    q('rpBody').style.display=rep?'':'none';q('rpRemove').style.display=rep?'':'none';
+    if(!rep){q('rpInfo').textContent='No report yet. Choose the “ChildMediaSubmissionReportDetails” CSV file. The report is saved on this device only.';return}
+    q('rpInfo').textContent=rep.name+' · Period: '+(rep.period||'—')+' · uploaded '+rep.at+(rep.skipped?' · '+rep.skipped+' row(s) without CUP/CUV skipped':'');
+    const sts=['Pending','Approved','Rejected'];rep.list.forEach(r=>{if(!sts.includes(r.s))sts.push(r.s)});
+    const n=(it,s)=>rep.list.filter(r=>(!it||r.it===it)&&(!s||r.s===s)).length;
+    q('rpSum').innerHTML='<thead><tr><th>Status</th><th class="n">CUP</th><th class="n">CUV</th><th class="n">Total</th></tr></thead><tbody>'+
+      sts.map(s=>'<tr><td>'+badge(s)+'</td><td class="n">'+n('CUP',s).toLocaleString()+'</td><td class="n">'+n('CUV',s).toLocaleString()+'</td><td class="n">'+n('',s).toLocaleString()+'</td></tr>').join('')+
+      '<tr><td><b>Total</b></td><td class="n">'+n('CUP').toLocaleString()+'</td><td class="n">'+n('CUV').toLocaleString()+'</td><td class="n">'+n().toLocaleString()+'</td></tr></tbody>';
+    const rj=rejected();
+    q('rpRejH').textContent='Rejected ID / លេខកូដដែលត្រូវបានបដិសេធ ('+rj.length+')';
+    q('rpRej').innerHTML='<thead><tr><th>RC ID</th><th>Name</th><th>Village</th><th>Item</th><th>Rejected on</th><th>Reason</th></tr></thead><tbody>'+
+      (rj.map(r=>'<tr>'+idCell(r)+'<td>'+esc(r.name)+'</td><td>'+esc(r.vil)+'</td><td>'+r.it+'</td><td>'+esc(r.dec)+'</td><td>'+esc(r.why)+'</td></tr>').join('')||'<tr><td colspan="6">No rejected items.</td></tr>')+'</tbody>';
+    const v=q('rpVil').value,vs=[...new Set(rep.list.map(r=>r.vil))].sort((a,b)=>a.localeCompare(b,'km'));
+    q('rpVil').innerHTML='<option value="">All villages</option>'+vs.map(x=>'<option>'+esc(x)+'</option>').join('');
+    q('rpVil').value=vs.includes(v)?v:'';
+    renderList();
+  }
+
+  function exportCSV(rows,name){
+    const cc=c=>{c=String(c==null?'':c);if(/^[=+\-@]/.test(c))c="'"+c;return /[",\n\r]/.test(c)?'"'+c.replace(/"/g,'""')+'"':c};
+    const all=[['RC ID','Name','Village','Item','Status','Uploaded','Decided','Rejection reason']].concat(rows.map(r=>[r.id,r.name,r.vil,r.it,r.s,r.up,r.dec,r.why]));
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\uFEFF'+all.map(r=>r.map(cc).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
+    a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+  }
+
+  q('rpFile').addEventListener('change',async e=>{
+    const f=e.target.files[0];e.target.value='';if(!f)return;
+    try{
+      const next=build(await f.text(),f.name);rep=next;limit=200;render();
+      try{await db('readwrite',s=>s.put(rep,'r'))}catch(_){q('rpInfo').textContent+=' · Could not save on this device; upload again after closing.'}
+    }catch(err){alert(err.message)}
+  });
+  q('rpRemove').addEventListener('click',async()=>{if(!confirm('Remove the uploaded report from this device?'))return;rep=null;render();try{await db('readwrite',s=>s.delete('r'))}catch(_){}});
+  ['rpQ','rpSt','rpIt','rpVil'].forEach(i=>q(i).addEventListener(i==='rpQ'?'input':'change',()=>{limit=200;renderList()}));
+  q('rpMore').addEventListener('click',()=>{limit+=200;renderList()});
+  q('rpExpAll').addEventListener('click',()=>exportCSV(shown,'CUP_CUV_report_list.csv'));
+  q('rpExpRej').addEventListener('click',()=>exportCSV(rejected(),'CUP_CUV_rejected.csv'));
+  q('rpCopy').addEventListener('click',async()=>{
+    const ids=[...new Set(rejected().map(r=>r.id))];
+    try{await navigator.clipboard.writeText(ids.join('\n'));q('rpMsg').textContent=ids.length+' ID(s) copied.'}catch(_){q('rpMsg').textContent=ids.join(', ')}
+  });
+  /* tap an RC ID to open the child in RC Search */
+  q('reportView').addEventListener('click',e=>{
+    const a=e.target.closest('a[data-id]');if(!a)return;e.preventDefault();
+    tabs.querySelector('button[data-tab="search"]').click();
+    const v=q('village');if(v.value){v.value='';v.dispatchEvent(new Event('change',{bubbles:true}))}
+    const s=q('search');s.value=a.dataset.id;s.dispatchEvent(new Event('input',{bubbles:true}));window.scrollTo(0,0);
+  });
+  db('readonly',s=>s.get('r')).then(r=>{if(r&&!rep){rep=r;if(q('reportView').style.display==='block')render()}}).catch(()=>{});
+  render();
+})();
+</script>
 </body></html>
